@@ -1,5 +1,7 @@
 import 'package:sqlite3/sqlite3.dart';
 
+import 'database_validator.dart';
+
 typedef DatabaseMigration = void Function(Database database);
 
 class DatabaseMigrations {
@@ -10,69 +12,36 @@ class DatabaseMigrations {
     migrations
       ..clear()
       ..[1] = (database) {
-        validateVersionOneSchema(database);
         final columns = database.select('PRAGMA table_info(reservations)');
         final hasNotes = columns.any((column) => column['name'] == 'notes');
         if (!hasNotes) {
-          database.execute('''
-          Alter TABLE reservations ADD COLUMN notes TEXT;
-        ''');
+          database.execute('ALTER TABLE reservations ADD COLUMN notes TEXT');
         }
       };
   }
 
-  static void validateVersionOneSchema(Database database) {
-    final reservationsExists = database
-        .select(
-          "SELECT 1 FROM sqlite_master "
-          "WHERE type = 'table' AND name = 'reservations'",
-        )
-        .isNotEmpty;
-    if (!reservationsExists) {
-      throw StateError(
-        'Database migration failed: required reservations table is missing.',
-      );
-    }
-
-    final columns = database.select('PRAGMA table_info(reservations)');
-    final hasTotalGrosze = columns.any(
-      (column) => column['name'] == 'total_grosze',
-    );
-    if (!hasTotalGrosze) {
-      throw StateError(
-        'Database migration failed: version 1 requires '
-        'the reservations.total_grosze column.',
-      );
-    }
-  }
-
-  static void ensureNotesColumn(Database database) {
-    validateVersionOneSchema(database);
-    final columns = database.select('PRAGMA table_info(reservations)');
-    final hasNotes = columns.any((column) => column['name'] == 'notes');
-    if (!hasNotes) {
-      database.execute('BEGIN TRANSACTION');
-      try {
-        database.execute('ALTER TABLE reservations ADD COLUMN notes TEXT');
-        database.execute('COMMIT');
-      } catch (_) {
-        database.execute('ROLLBACK');
-        rethrow;
-      }
-    }
-  }
-
   static void runMigration(Database database, int fromVersion) {
-    setMigrations();
+    if (migrations.isEmpty) {
+      setMigrations();
+    }
     final migration = migrations[fromVersion];
     if (migration == null) {
       throw StateError('Unknown database version: $fromVersion');
     }
+    if (_databaseVersion(database) != fromVersion) {
+      throw StateError(
+        'Cannot run migration V$fromVersion -> V${fromVersion + 1}: '
+        'database declares V${_databaseVersion(database)}.',
+      );
+    }
+
+    DatabaseValidator.validate(database, version: fromVersion);
 
     database.execute('BEGIN TRANSACTION');
     try {
       migration(database);
       final targetVersion = fromVersion + 1;
+      DatabaseValidator.validate(database, version: targetVersion);
       database.execute('PRAGMA user_version = $targetVersion');
       database.execute('COMMIT');
     } catch (_) {
@@ -97,12 +66,27 @@ class DatabaseMigrations {
       );
     }
 
-    while (version < currentDatabaseVersion) {
-      runMigration(database, version);
-      version = _databaseVersion(database);
-    }
+    DatabaseValidator.validate(database, version: version);
 
-    ensureNotesColumn(database);
+    while (version < currentDatabaseVersion) {
+      final migration = migrations[version];
+      if (migration == null) {
+        throw StateError('Unknown database version: $version');
+      }
+
+      database.execute('BEGIN TRANSACTION');
+      try {
+        migration(database);
+        final targetVersion = version + 1;
+        DatabaseValidator.validate(database, version: targetVersion);
+        database.execute('PRAGMA user_version = $targetVersion');
+        database.execute('COMMIT');
+        version = targetVersion;
+      } catch (_) {
+        database.execute('ROLLBACK');
+        rethrow;
+      }
+    }
   }
 
   static int _databaseVersion(Database database) {

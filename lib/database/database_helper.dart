@@ -3,6 +3,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
 
 import 'database_migrations.dart';
+import 'database_validator.dart';
 
 class DatabaseHelper {
   static Database? _database;
@@ -21,8 +22,9 @@ class DatabaseHelper {
 
       try {
         createTables();
-        setDatabaseVersion(currentDatabaseVersion);
         seedRooms();
+        DatabaseValidator.validate(database, version: currentDatabaseVersion);
+        setDatabaseVersion(currentDatabaseVersion);
         database.execute('COMMIT;');
       } catch (e) {
         database.execute('ROLLBACK;');
@@ -30,13 +32,14 @@ class DatabaseHelper {
       }
     } else {
       final version = databaseVersion;
-      if (version < currentDatabaseVersion) {
-        runMigrations();
-      } else if (version > currentDatabaseVersion) {
-        throw StateError(
-          'Database version ($version) is newer than the application supports ($currentDatabaseVersion).',
-        );
+      if (version < 1) {
+        throw StateError('Unsupported database version: $version');
       }
+      if (version > currentDatabaseVersion) {
+        throw StateError('Database version is newer than the application.');
+      }
+
+      runMigrations();
     }
   }
 
@@ -83,7 +86,6 @@ class DatabaseHelper {
     final dbPath = p.join(directory.path, 'hotel.db');
     _database = sqlite3.open(dbPath);
     _database!.execute('PRAGMA foreign_keys = ON;');
-    print('DATABASE LOCATION: $dbPath');
     setDatabase();
   }
 
