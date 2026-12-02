@@ -6,6 +6,7 @@ import 'package:hotel_app/database/room_repository.dart';
 import 'package:hotel_app/models/bed_configuration.dart';
 import 'package:hotel_app/models/room.dart';
 import 'package:hotel_app/widgets/room_configuration_section.dart';
+import 'package:hotel_app/widgets/stay_search_bar.dart';
 
 class _FakeRoomRepository extends RoomRepository {
   _FakeRoomRepository(this.rooms);
@@ -51,38 +52,38 @@ void main() {
         ),
       );
 
-      await tester.enterText(find.byType(TextField).at(2), '1');
+      await tester.enterText(find.byKey(StaySearchBar.guestFieldKey), '1');
       await tester.tap(find.text('Szukaj'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Room 101'));
+      await tester.tap(find.text('Pokój 101'));
       await tester.pumpAndSettle();
 
-      await tester.enterText(find.byType(TextField).at(2), '3');
+      await tester.enterText(find.byKey(StaySearchBar.guestFieldKey), '3');
       await tester.pumpAndSettle();
-      expect(find.text('Room 101'), findsNothing);
+      expect(find.text('Pokój 101'), findsNothing);
 
       await tester.tap(find.text('Szukaj'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Room 202'));
+      await tester.tap(find.text('Pokój 202'));
       await tester.pumpAndSettle();
 
-      await tester.ensureVisible(find.text('Dodaj rezerwacje'));
-      await tester.tap(find.text('Dodaj rezerwacje'));
+      await tester.ensureVisible(find.text('Dodaj rezerwację'));
+      await tester.tap(find.text('Dodaj rezerwację'));
       await tester.pumpAndSettle();
 
       final configurationSection = find.byType(RoomConfigurationSection);
       expect(
         find.descendant(
           of: configurationSection,
-          matching: find.text('Room 202'),
+          matching: find.text('Pokój 202'),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: configurationSection,
-          matching: find.text('Room 101'),
+          matching: find.text('Pokój 101'),
         ),
         findsNothing,
       );
@@ -106,34 +107,33 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(2), '1');
+    await tester.enterText(find.byKey(StaySearchBar.guestFieldKey), '1');
     await tester.tap(find.text('Szukaj'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Room 101'));
+    await tester.tap(find.text('Pokój 101'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Dodaj rezerwacje'));
-    await tester.tap(find.text('Dodaj rezerwacje'));
+    await tester.ensureVisible(find.text('Dodaj rezerwację'));
+    await tester.tap(find.text('Dodaj rezerwację'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).at(0), 'Alex');
     await tester.enterText(find.byType(TextFormField).at(1), 'Guest');
-    final bedConfigurationDropdown = find.byType(
-      DropdownButtonFormField<BedConfigurations>,
-    );
-    await tester.ensureVisible(bedConfigurationDropdown);
-    await tester.tap(bedConfigurationDropdown);
+    final singleBedTile = find.text('Pojedyncze łóżko');
+    await tester.ensureVisible(singleBedTile);
+    await tester.tap(singleBedTile);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Pojedyńcze łóżko').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Reserve'));
+    await tester.tap(find.text('Zarezerwuj'));
     await tester.pumpAndSettle();
 
     expect(reservationRepository.addReservationCalls, 1);
-    expect(find.text('Dodaj rezerwacje'), findsNothing);
-    expect(find.text('Room 101'), findsNothing);
-    expect(find.byType(TextField).at(2), findsOneWidget);
+    expect(find.text('Dodaj rezerwację'), findsNothing);
+    expect(find.text('Pokój 101'), findsNothing);
+    expect(find.byKey(StaySearchBar.guestFieldKey), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byType(TextField).at(2)).controller!.text,
+      tester
+          .widget<TextField>(find.byKey(StaySearchBar.guestFieldKey))
+          .controller!
+          .text,
       '0',
     );
   });
@@ -150,22 +150,25 @@ void main() {
       ),
     );
 
-    await tester.enterText(find.byType(TextField).at(2), '1');
+    await tester.enterText(find.byKey(StaySearchBar.guestFieldKey), '1');
     await tester.tap(find.text('Szukaj'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Room 101'));
+    await tester.tap(find.text('Pokój 101'));
     await tester.pumpAndSettle();
 
-    await tester.ensureVisible(find.text('Dodaj rezerwacje'));
-    await tester.tap(find.text('Dodaj rezerwacje'));
+    await tester.ensureVisible(find.text('Dodaj rezerwację'));
+    await tester.tap(find.text('Dodaj rezerwację'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Dodaj rezerwacje'), findsOneWidget);
-    expect(find.text('Room 101'), findsOneWidget);
+    expect(find.text('Dodaj rezerwację'), findsOneWidget);
+    expect(find.text('Pokój 101'), findsOneWidget);
     expect(
-      tester.widget<TextField>(find.byType(TextField).at(2)).controller!.text,
+      tester
+          .widget<TextField>(find.byKey(StaySearchBar.guestFieldKey))
+          .controller!
+          .text,
       '1',
     );
   });

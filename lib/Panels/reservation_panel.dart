@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/Panels/list_view_panel_reservations.dart';
-import 'package:hotel_app/Panels/remove_reservation_panel.dart';
 import 'package:hotel_app/database/reservation_repository.dart';
 import 'package:hotel_app/methods/reservation_preview.dart';
 import 'package:hotel_app/models/reservation.dart';
+import 'package:hotel_app/theme/app_theme.dart';
+import 'package:hotel_app/widgets/page_header.dart';
 
 class ReservationPanel extends StatefulWidget {
   const ReservationPanel({super.key, this.reservationRepository});
@@ -36,34 +37,10 @@ class _ReservationPanelState extends State<ReservationPanel> {
   }
 
   Future<void> _showReservationDetails(Reservation reservation) async {
-    final deleted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Szczegóły rezerwacji #${reservation.id}'),
-        content: ReservationPreview(reservation: reservation),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Zamknij'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final removed = await showDialog<bool>(
-                context: dialogContext,
-                barrierDismissible: false,
-                builder: (_) => RemoveReservationPanel(
-                  reservation: reservation,
-                  reservationRepository: reservationRepository,
-                ),
-              );
-              if (removed == true && dialogContext.mounted) {
-                Navigator.of(dialogContext).pop(true);
-              }
-            },
-            child: const Text('Usuń rezerwacje'),
-          ),
-        ],
-      ),
+    final deleted = await showReservationDetailsDialog(
+      context,
+      reservation: reservation,
+      repositoryForDelete: reservationRepository,
     );
 
     if (deleted == true && mounted) {
@@ -84,34 +61,39 @@ class _ReservationPanelState extends State<ReservationPanel> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Rezerwacje')),
       body: Center(
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back_ios),
-                  onPressed: page > 0
-                      ? () {
-                          setState(() {
-                            page--;
-                          });
-                        }
-                      : null,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_forward_ios),
-                  onPressed: page < maxPage
-                      ? () {
-                          setState(() {
-                            page++;
-                          });
-                        }
-                      : null,
-                ),
-              ],
+            PageHeader(
+              title: 'Rezerwacje',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton.filledTonal(
+                    tooltip: 'Poprzednia strona',
+                    icon: const Icon(Icons.arrow_back_ios),
+                    onPressed: page > 0
+                        ? () {
+                            setState(() {
+                              page--;
+                            });
+                          }
+                        : null,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  IconButton.filledTonal(
+                    tooltip: 'Następna strona',
+                    icon: const Icon(Icons.arrow_forward_ios),
+                    onPressed: page < maxPage
+                        ? () {
+                            setState(() {
+                              page++;
+                            });
+                          }
+                        : null,
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: ListViewPanelReservations(

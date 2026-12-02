@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/calendar_date.dart';
 import 'package:hotel_app/models/room.dart';
+import 'package:hotel_app/theme/app_theme.dart';
+import 'package:hotel_app/widgets/app_card.dart';
 
 class ReservationPriceStage extends StatelessWidget {
   const ReservationPriceStage({
@@ -34,7 +36,7 @@ class ReservationPriceStage extends StatelessWidget {
 
   String? _validatePrice(String? value) {
     if (value == null || parseGrosze(value) == null) {
-      return 'Enter a valid non-negative price.';
+      return 'Wpisz poprawną cenę (0 lub więcej).';
     }
     return null;
   }
@@ -44,84 +46,133 @@ class ReservationPriceStage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final totalGrosze = calculateTotalGrosze();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
+        AppCard(
+          color: AppColors.surfaceMuted,
+          child: DefaultTextStyle.merge(
+            style: textTheme.bodyLarge,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Reservation summary',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline_rounded,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      'Podsumowanie rezerwacji',
+                      style: textTheme.titleMedium,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text('Guest: $guestName $guestSurname'),
+                const SizedBox(height: AppSpacing.sm),
+                Text('Gość: $guestName $guestSurname'),
                 Text(
-                  'Stay: ${calendarDateText(checkIn)} - '
+                  'Pobyt: ${calendarDateText(checkIn)} – '
                   '${calendarDateText(checkOut)}',
                 ),
-                Text('Guests: $numberOfGuests'),
-                Text('Nights: ${_numberOfNights()}'),
+                Text('Liczba gości: $numberOfGuests'),
+                Text('Liczba nocy: ${_numberOfNights()}'),
                 Text(
-                  'Rooms: ${rooms.map((room) => room.roomNumber).join(', ')}',
+                  'Pokoje: ${rooms.map((room) => room.roomNumber).join(', ')}',
                 ),
               ],
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpacing.lg),
         for (final room in rooms) ...[
-          Text(
-            'Room ${room.roomNumber}',
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          Row(
-            children: [
-              Expanded(
-                child: TextFormField(
-                  controller: roomRateControllers[room.id],
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Room price / night',
-                    suffixText: 'PLN',
-                  ),
-                  validator: _validatePrice,
-                  onChanged: (_) => onPriceChanged(),
+          AppCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.meeting_room_outlined,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Text(
+                      'Pokój ${room.roomNumber}',
+                      style: textTheme.titleMedium,
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextFormField(
-                  controller: extraBedRateControllers[room.id],
-                  enabled: room.extraBed,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Extra bed / night',
-                    suffixText: 'PLN',
-                  ),
-                  validator: room.extraBed ? _validatePrice : null,
-                  onChanged: (_) => onPriceChanged(),
+                const SizedBox(height: AppSpacing.md - 4),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: roomRateControllers[room.id],
+                        style: textTheme.bodyLarge,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Cena pokoju / noc',
+                          prefixIcon: Icon(Icons.payments_outlined),
+                          suffixText: 'PLN',
+                        ),
+                        validator: _validatePrice,
+                        onChanged: (_) => onPriceChanged(),
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: TextFormField(
+                        controller: extraBedRateControllers[room.id],
+                        enabled: room.extraBed,
+                        style: textTheme.bodyLarge,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: const InputDecoration(
+                          labelText: 'Dodatkowe łóżko / noc',
+                          prefixIcon: Icon(Icons.single_bed_outlined),
+                          suffixText: 'PLN',
+                        ),
+                        validator: room.extraBed ? _validatePrice : null,
+                        onChanged: (_) => onPriceChanged(),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpacing.md),
         ],
         Align(
           alignment: Alignment.centerRight,
-          child: Text(
-            totalGrosze == null
-                ? 'Total: enter valid prices'
-                : 'Total: ${_plnText(totalGrosze)} PLN',
-            style: Theme.of(context).textTheme.titleLarge,
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.md - 4,
+            ),
+            decoration: BoxDecoration(
+              color: totalGrosze == null
+                  ? AppColors.dangerContainer
+                  : AppColors.primaryContainer,
+              borderRadius: AppRadius.mdAll,
+            ),
+            child: Text(
+              totalGrosze == null
+                  ? 'Razem: wpisz poprawne ceny'
+                  : 'Razem: ${_plnText(totalGrosze)} PLN',
+              style: textTheme.titleLarge?.copyWith(
+                color: totalGrosze == null
+                    ? AppColors.danger
+                    : AppColors.onPrimaryContainer,
+              ),
+            ),
           ),
         ),
       ],

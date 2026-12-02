@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/calendar_date.dart';
+import 'package:hotel_app/theme/app_theme.dart';
 
 class ReservationGuestStage extends StatelessWidget {
   const ReservationGuestStage({
@@ -21,9 +22,9 @@ class ReservationGuestStage extends StatelessWidget {
   final DateTime checkOut;
   final int numberOfGuests;
 
-  String? _requiredText(String? value, String fieldName) {
+  String? _requiredText(String? value, String message) {
     if (value == null || value.trim().isEmpty) {
-      return '$fieldName is required.';
+      return message;
     }
     return null;
   }
@@ -32,7 +33,7 @@ class ReservationGuestStage extends StatelessWidget {
     final email = value?.trim() ?? '';
     if (email.isNotEmpty &&
         !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      return 'Enter a valid email address.';
+      return 'Wpisz poprawny adres e-mail.';
     }
     return null;
   }
@@ -40,48 +41,106 @@ class ReservationGuestStage extends StatelessWidget {
   String? _validatePhoneNumber(String? value) {
     final phone = value?.trim() ?? '';
     if (phone.isNotEmpty && !RegExp(r'^[0-9+().\-\s]{6,20}$').hasMatch(phone)) {
-      return 'Enter a valid phone number.';
+      return 'Wpisz poprawny numer telefonu.';
     }
     return null;
   }
 
   @override
   Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyLarge;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TextFormField(
-          controller: firstNameController,
-          decoration: const InputDecoration(labelText: 'First name'),
-          validator: (value) => _requiredText(value, 'First name'),
-          textCapitalization: TextCapitalization.words,
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: firstNameController,
+                style: style,
+                decoration: const InputDecoration(
+                  labelText: 'Imię',
+                  prefixIcon: Icon(Icons.person_outline_rounded),
+                ),
+                validator: (value) => _requiredText(value, 'Wpisz imię.'),
+                textCapitalization: TextCapitalization.words,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: TextFormField(
+                controller: lastNameController,
+                style: style,
+                decoration: const InputDecoration(
+                  labelText: 'Nazwisko',
+                  prefixIcon: Icon(Icons.badge_outlined),
+                ),
+                validator: (value) => _requiredText(value, 'Wpisz nazwisko.'),
+                textCapitalization: TextCapitalization.words,
+              ),
+            ),
+          ],
         ),
-        TextFormField(
-          controller: lastNameController,
-          decoration: const InputDecoration(labelText: 'Last name'),
-          validator: (value) => _requiredText(value, 'Last name'),
-          textCapitalization: TextCapitalization.words,
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: emailController,
+                style: style,
+                decoration: const InputDecoration(
+                  labelText: 'Adres e-mail',
+                  prefixIcon: Icon(Icons.mail_outline_rounded),
+                ),
+                keyboardType: TextInputType.emailAddress,
+                validator: _validateEmail,
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: TextFormField(
+                controller: phoneController,
+                style: style,
+                decoration: const InputDecoration(
+                  labelText: 'Numer telefonu',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+                keyboardType: TextInputType.phone,
+                validator: _validatePhoneNumber,
+              ),
+            ),
+          ],
         ),
-        TextFormField(
-          controller: emailController,
-          decoration: const InputDecoration(labelText: 'Email address'),
-          keyboardType: TextInputType.emailAddress,
-          validator: _validateEmail,
-        ),
-        TextFormField(
-          controller: phoneController,
-          decoration: const InputDecoration(labelText: 'Phone number'),
-          keyboardType: TextInputType.phone,
-          validator: _validatePhoneNumber,
-        ),
-        const SizedBox(height: 24),
-        _InfoField(label: 'Check-in date', value: calendarDateText(checkIn)),
-        const SizedBox(height: 12),
-        _InfoField(label: 'Check-out date', value: calendarDateText(checkOut)),
-        const SizedBox(height: 12),
-        _InfoField(
-          label: 'Total number of guests',
-          value: numberOfGuests.toString(),
+        const SizedBox(height: AppSpacing.lg),
+        Row(
+          children: [
+            Expanded(
+              child: _InfoField(
+                label: 'Data zameldowania',
+                icon: Icons.login_rounded,
+                value: calendarDateText(checkIn),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: _InfoField(
+                label: 'Data wymeldowania',
+                icon: Icons.logout_rounded,
+                value: calendarDateText(checkOut),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: _InfoField(
+                label: 'Liczba gości',
+                icon: Icons.people_alt_outlined,
+                value: numberOfGuests.toString(),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -89,9 +148,14 @@ class ReservationGuestStage extends StatelessWidget {
 }
 
 class _InfoField extends StatelessWidget {
-  const _InfoField({required this.label, required this.value});
+  const _InfoField({
+    required this.label,
+    required this.icon,
+    required this.value,
+  });
 
   final String label;
+  final IconData icon;
   final String value;
 
   @override
@@ -99,9 +163,11 @@ class _InfoField extends StatelessWidget {
     return InputDecorator(
       decoration: InputDecoration(
         labelText: label,
-        border: const OutlineInputBorder(),
+        prefixIcon: Icon(icon),
+        filled: true,
+        fillColor: AppColors.surfaceMuted,
       ),
-      child: Text(value),
+      child: Text(value, style: Theme.of(context).textTheme.titleMedium),
     );
   }
 }

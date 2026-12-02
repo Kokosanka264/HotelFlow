@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:hotel_app/theme/app_theme.dart';
 
 class HotelFlowSplashScreen extends StatelessWidget {
   const HotelFlowSplashScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
-      backgroundColor: Color(0xFFF5F2EE),
+    return Scaffold(
+      backgroundColor: AppColors.background,
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -14,24 +15,32 @@ class HotelFlowSplashScreen extends StatelessWidget {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.hotel_rounded, color: Color(0xFFB88F9D), size: 64),
-                SizedBox(width: 16),
+                Container(
+                  width: 80,
+                  height: 80,
+                  decoration: const BoxDecoration(
+                    color: AppColors.primary,
+                    borderRadius: AppRadius.lgAll,
+                  ),
+                  child: const Icon(
+                    Icons.hotel_rounded,
+                    color: AppColors.onPrimary,
+                    size: 48,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.lg),
                 Text(
                   'HotelFlow',
-                  style: TextStyle(
-                    color: Color(0xFF3F3940),
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: Theme.of(context).textTheme.displaySmall,
                 ),
               ],
             ),
-            SizedBox(height: 24),
-            SizedBox(
-              width: 180,
-              child: LinearProgressIndicator(
-                color: Color(0xFFB88F9D),
-                backgroundColor: Color(0xFFE8E0DF),
+            const SizedBox(height: AppSpacing.xl),
+            const SizedBox(
+              width: 220,
+              child: ClipRRect(
+                borderRadius: AppRadius.smAll,
+                child: LinearProgressIndicator(minHeight: 6),
               ),
             ),
           ],

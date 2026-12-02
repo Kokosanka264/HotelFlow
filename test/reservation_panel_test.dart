@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hotel_app/Panels/reservation_panel.dart';
 import 'package:hotel_app/database/reservation_repository.dart';
+import 'package:hotel_app/methods/reservation_preview.dart';
 import 'package:hotel_app/models/bed_configuration.dart';
 import 'package:hotel_app/models/reservation.dart';
 import 'package:hotel_app/models/room.dart';
@@ -129,29 +130,83 @@ void main() {
     await tester.tap(find.text('Rezerwacja #42'));
     await tester.pumpAndSettle();
 
-    expect(find.text('ID rezerwacji: 42'), findsOneWidget);
-    expect(find.text('Imię gościa: Anna'), findsOneWidget);
-    expect(find.text('Nazwisko gościa: Kowalska'), findsOneWidget);
-    expect(find.text('Adres e-mail: anna@example.com'), findsOneWidget);
-    expect(find.text('Numer telefonu: +48123456789'), findsOneWidget);
-    expect(find.text('Liczba gości: 3'), findsOneWidget);
-    expect(find.text('Zameldowanie: 2030-04-10'), findsOneWidget);
-    expect(find.text('Wymeldowanie: 2030-04-12'), findsOneWidget);
-    expect(find.text('Pokój 101'), findsOneWidget);
-    expect(
-      find.text('Konfiguracja łóżek: Dwa oddzielne łóżka'),
-      findsOneWidget,
-    );
-    expect(find.text('Dodatkowe łóżko: Tak'), findsOneWidget);
-    expect(find.text('Pokój 202'), findsOneWidget);
-    expect(
-      find.text('Konfiguracja łóżek: Cztery pojedyncze łóżka'),
-      findsOneWidget,
-    );
-    expect(find.text('Dodatkowe łóżko: Nie'), findsOneWidget);
-    expect(find.text('Zamknij'), findsOneWidget);
-    expect(find.text('Usuń rezerwacje'), findsOneWidget);
+    final dialog = find.byType(ReservationDetailsDialog);
+    Finder inDialog(String text) =>
+        find.descendant(of: dialog, matching: find.text(text));
+
+    expect(inDialog('Szczegóły rezerwacji #42'), findsOneWidget);
+    expect(inDialog('Dane'), findsOneWidget);
+    expect(inDialog('Zarezerwowane pokoje'), findsOneWidget);
+
+    // "Dane" tab (shown first): two section cards + the total.
+    expect(inDialog('Gość'), findsOneWidget);
+    expect(inDialog('Pobyt'), findsOneWidget);
+    // The number is already in the title, so it has no separate box.
+    expect(inDialog('Numer rezerwacji'), findsNothing);
+    expect(inDialog('Suma rezerwacji'), findsOneWidget);
+    expect(inDialog('0,00 zł'), findsOneWidget);
+    expect(inDialog('Anna'), findsOneWidget);
+    expect(inDialog('Kowalska'), findsOneWidget);
+    expect(inDialog('anna@example.com'), findsOneWidget);
+    expect(inDialog('+48 123 456 789'), findsOneWidget);
+    expect(inDialog('3'), findsOneWidget);
+    expect(inDialog('10 kwi 2030'), findsOneWidget);
+    expect(inDialog('12 kwi 2030'), findsOneWidget);
+    expect(inDialog('2 noce'), findsOneWidget);
+    expect(inDialog('Pokój 101'), findsNothing);
+
+    // "Zarezerwowane pokoje" tab.
+    await tester.tap(inDialog('Zarezerwowane pokoje'));
+    await tester.pumpAndSettle();
+    expect(inDialog('Adres e-mail'), findsNothing);
+    expect(inDialog('Pokój 101'), findsOneWidget);
+    expect(inDialog('Dwa oddzielne łóżka'), findsOneWidget);
+    expect(inDialog('Tak'), findsOneWidget);
+    expect(inDialog('Pokój 202'), findsOneWidget);
+    expect(inDialog('Cztery pojedyncze łóżka'), findsOneWidget);
+    expect(inDialog('Nie'), findsOneWidget);
+
+    expect(inDialog('Zamknij'), findsOneWidget);
+    expect(inDialog('Usuń rezerwację'), findsOneWidget);
+
+    await tester.tap(inDialog('Zamknij'));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
   });
+
+  for (final size in [const Size(800, 600), const Size(1600, 1000)]) {
+    testWidgets(
+      'details popup fits without overflow at ${size.width}x${size.height}',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () => showReservationDetailsDialog(
+                      context,
+                      reservation: _sampleReservation(),
+                    ),
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('Zarezerwowane pokoje'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('details preview retains the reservation deletion workflow', (
     tester,
@@ -164,11 +219,11 @@ void main() {
 
     await tester.tap(find.text('Rezerwacja #42'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Usuń rezerwacje').first);
+    await tester.tap(find.text('Usuń rezerwację').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Potwierdzenie usunięcia rezerwacji'), findsOneWidget);
-    await tester.tap(find.text('Usuń rezerwacje').last);
+    await tester.tap(find.text('Usuń rezerwację').last);
     await tester.pumpAndSettle();
 
     expect(repository.removeReservationCalls, 1);

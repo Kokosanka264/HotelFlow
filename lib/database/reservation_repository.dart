@@ -409,6 +409,45 @@ class ReservationRepository {
     }).toList();
   }
 
+  /// Current and future reservations that include [roomId], earliest first.
+  /// A stay ending today still counts (the guest checks out today).
+  List<Reservation> getUpcomingReservationsForRoom(int roomId) {
+    final rows = DatabaseHelper.database.select(
+      '''
+      SELECT reservations.*, guests.guest_name, guests.guest_surname,
+             guests.email, guests.phone_number
+      FROM reservations
+      JOIN guests ON guests.id = reservations.guest_id
+      WHERE DATE(reservations.check_out_date) >= DATE(?)
+        AND EXISTS (
+          SELECT 1
+          FROM reservation_rooms AS rr
+          WHERE rr.reservation_id = reservations.id
+            AND rr.room_id = ?
+        )
+      ORDER BY reservations.check_in_date ASC, reservations.id ASC
+      ''',
+      [localTodayText(), roomId],
+    );
+    return rows.map((row) {
+      final reservationId = row['id'] as int;
+      return Reservation(
+        id: reservationId,
+        reservedRooms: _getReservedRooms(reservationId),
+        bedConfigurations: _getBedConfigurations(reservationId),
+        extraBeds: _getExtraBeds(reservationId),
+        guestName: row['guest_name'] as String,
+        guestSurname: row['guest_surname'] as String,
+        email: row['email'] as String?,
+        phoneNumber: row['phone_number'] as String?,
+        guestCount: row['guest_count'] as int,
+        checkInDate: DateTime.parse(row['check_in_date'] as String),
+        checkOutDate: DateTime.parse(row['check_out_date'] as String),
+        totalGrosze: row['total_grosze'] as int,
+      );
+    }).toList();
+  }
+
   Map<int, bool> _getExtraBeds(int reservationId) {
     final rows = DatabaseHelper.database.select(
       'SELECT room_id, extraBed FROM reservation_rooms WHERE reservation_id = ?',

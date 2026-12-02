@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'package:hotel_app/theme/app_theme.dart';
+
 import 'sidebar_panel.dart';
 import 'main_panel.dart';
 import 'Settings/settings_panel.dart';
@@ -29,17 +31,40 @@ class _MainFrameState extends State<MainFrame> {
               Expanded(child: MainPanel(selectedIndex: selectedIndex)),
             ],
           ),
-          if (isSettingsOpen) ...[
-            const ModalBarrier(color: Color(0x66000000), dismissible: false),
-            Align(
-              alignment: Alignment.center,
-              child: FractionallySizedBox(
-                widthFactor: 0.94,
-                heightFactor: 0.94,
-                child: SettingsPanel(onClose: closeSettings),
+          // Settings fades in (and gently grows) instead of popping up.
+          Positioned.fill(
+            child: AnimatedSwitcher(
+              duration: AppMotion.duration,
+              switchInCurve: AppMotion.curve,
+              switchOutCurve: Curves.easeIn,
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: animation,
+                child: ScaleTransition(
+                  scale: Tween<double>(begin: 0.98, end: 1).animate(animation),
+                  child: child,
+                ),
               ),
+              child: isSettingsOpen
+                  ? Stack(
+                      key: const ValueKey('settings-open'),
+                      children: [
+                        const ModalBarrier(
+                          color: AppColors.scrim,
+                          dismissible: false,
+                        ),
+                        Align(
+                          alignment: Alignment.center,
+                          child: FractionallySizedBox(
+                            widthFactor: 0.94,
+                            heightFactor: 0.94,
+                            child: SettingsPanel(onClose: closeSettings),
+                          ),
+                        ),
+                      ],
+                    )
+                  : const SizedBox.shrink(key: ValueKey('settings-closed')),
             ),
-          ],
+          ),
         ],
       ),
     );

@@ -85,7 +85,7 @@ Future<void> _fillGuestStage(
 }
 
 Future<void> _goToRoomStage(WidgetTester tester) async {
-  await tester.tap(find.text('Next'));
+  await tester.tap(find.text('Dalej'));
   await tester.pumpAndSettle();
 }
 
@@ -93,16 +93,14 @@ Future<void> _selectConfiguration(
   WidgetTester tester,
   BedConfigurations configuration,
 ) async {
-  final dropdown = find.byType(DropdownButtonFormField<BedConfigurations>);
-  await tester.ensureVisible(dropdown);
-  await tester.tap(dropdown);
-  await tester.pumpAndSettle();
   final label = switch (configuration) {
-    BedConfigurations.single => 'Pojedyńcze łóżko',
+    BedConfigurations.single => 'Pojedyncze łóżko',
     BedConfigurations.twin => 'Dwa oddzielne łóżka',
     _ => throw ArgumentError('Test helper only supports one/two beds.'),
   };
-  await tester.tap(find.text(label).last);
+  final tile = find.text(label);
+  await tester.ensureVisible(tile);
+  await tester.tap(tile);
   await tester.pumpAndSettle();
 }
 
@@ -138,8 +136,8 @@ void main() {
     await _fillGuestStage(tester, email: 'not-an-email');
     await _goToRoomStage(tester);
 
-    expect(find.text('Enter a valid email address.'), findsOneWidget);
-    expect(find.text('Room configuration'), findsNothing);
+    expect(find.text('Wpisz poprawny adres e-mail.'), findsOneWidget);
+    expect(find.text('Konfiguracja pokoi'), findsNothing);
   });
 
   testWidgets('stage two requires a bed configuration for every room', (
@@ -149,11 +147,11 @@ void main() {
 
     await _fillGuestStage(tester);
     await _goToRoomStage(tester);
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('Dalej'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Select a configuration.'), findsOneWidget);
-    expect(find.text('New reservation - Room configuration'), findsOneWidget);
+    expect(find.text('Wybierz konfigurację łóżek.'), findsOneWidget);
+    expect(find.text('Nowa rezerwacja - Konfiguracja pokoi'), findsOneWidget);
   });
 
   testWidgets('stage two rejects insufficient configured capacity', (
@@ -164,14 +162,14 @@ void main() {
     await _fillGuestStage(tester);
     await _goToRoomStage(tester);
     await _selectConfiguration(tester, BedConfigurations.single);
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('Dalej'));
     await tester.pumpAndSettle();
 
     expect(
-      find.text('Selected room capacity is too small for the guests.'),
+      find.text('Wybrane pokoje mają za mało miejsc dla wszystkich gości.'),
       findsOneWidget,
     );
-    expect(find.text('Prices and confirmation'), findsNothing);
+    expect(find.text('Ceny i potwierdzenie'), findsNothing);
   });
 
   testWidgets('room stage only offers configurations supported by capacity', (
@@ -184,21 +182,46 @@ void main() {
     await _fillGuestStage(tester);
     await _goToRoomStage(tester);
 
-    final dropdowns = find.byType(DropdownButtonFormField<BedConfigurations>);
-    expect(dropdowns, findsNWidgets(2));
-    await tester.tap(dropdowns.at(0));
-    await tester.pumpAndSettle();
-    expect(find.text('Pojedyńcze łóżko'), findsOneWidget);
+    // Each option appears once: the 2-person room offers the first three,
+    // the 4-person room the last two.
+    expect(find.text('Pojedyncze łóżko'), findsOneWidget);
     expect(find.text('Dwa oddzielne łóżka'), findsOneWidget);
-    expect(find.text('Cztery pojedyńcze łóżka'), findsNothing);
-    await tester.tap(find.text('Dwa oddzielne łóżka').last);
-    await tester.pumpAndSettle();
+    expect(find.text('Podwójne łóżko'), findsOneWidget);
+    expect(find.text('Cztery pojedyncze łóżka'), findsOneWidget);
+    expect(find.text('Podwójne łóżko i dwa pojedyncze'), findsOneWidget);
+  });
 
-    await tester.tap(dropdowns.at(1));
+  testWidgets('4-person room has no extra bed option', (tester) async {
+    await tester.pumpWidget(
+      _buildForm(
+        rooms: [
+          _room(id: 1, capacity: 2, extraBed: true),
+          _room(id: 2, capacity: 4),
+        ],
+      ),
+    );
+
+    await _fillGuestStage(tester);
+    await _goToRoomStage(tester);
+
+    // Only the 2-person room shows the extra bed switch.
+    expect(find.text('Dodatkowe łóżko'), findsOneWidget);
+    expect(find.byType(Switch), findsOneWidget);
+  });
+
+  testWidgets('choosing a bed layout clears the missing-layout error', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_buildForm(rooms: [_room(id: 1, capacity: 2)]));
+
+    await _fillGuestStage(tester);
+    await _goToRoomStage(tester);
+    await tester.tap(find.text('Dalej'));
     await tester.pumpAndSettle();
-    expect(find.text('Cztery pojedyńcze łóżka'), findsOneWidget);
-    expect(find.text('Podwójne łóżko i dwa pojedyńcze'), findsOneWidget);
-    expect(find.text('Pojedyńcze łóżko'), findsNothing);
+    expect(find.text('Wybierz konfigurację łóżek.'), findsOneWidget);
+
+    await _selectConfiguration(tester, BedConfigurations.twin);
+    expect(find.text('Wybierz konfigurację łóżek.'), findsNothing);
   });
 
   for (final useExistingGuest in [true, false]) {
@@ -225,18 +248,30 @@ void main() {
 
         await _fillGuestStage(tester, email: 'alex@example.com');
         await _goToRoomStage(tester);
-        await _selectConfiguration(tester, BedConfigurations.single);
-        await tester.tap(find.text('Next'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Reserve'));
-        await tester.pumpAndSettle();
 
+        // Asked right after the guest data step, before the rooms.
         expect(find.text('Czy to ten sam gość?'), findsOneWidget);
+        expect(find.text('Konfiguracja pokoi'), findsNothing);
         await tester.tap(
           find.text(useExistingGuest ? 'Tak' : 'Nie, dodaj nowego gościa'),
         );
         await tester.pumpAndSettle();
+        expect(find.text('Konfiguracja pokoi'), findsOneWidget);
 
+        // Going back and forward again with the same contact doesn't ask
+        // a second time.
+        await tester.tap(find.text('Wstecz'));
+        await tester.pumpAndSettle();
+        await _goToRoomStage(tester);
+        expect(find.text('Czy to ten sam gość?'), findsNothing);
+
+        await _selectConfiguration(tester, BedConfigurations.single);
+        await tester.tap(find.text('Dalej'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Zarezerwuj'));
+        await tester.pumpAndSettle();
+
+        expect(find.text('Czy to ten sam gość?'), findsNothing);
         expect(reservationRepository.addReservationCalls, 1);
         expect(
           reservationRepository.guestId,
@@ -271,9 +306,9 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.tap(find.text('Next'));
+      await tester.tap(find.text('Dalej'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Reserve'));
+      await tester.tap(find.text('Zarezerwuj'));
       await tester.pumpAndSettle();
 
       expect(reservationRepository.extraBeds[room], useExtraBed);
@@ -297,12 +332,12 @@ void main() {
     await _fillGuestStage(tester);
     await _goToRoomStage(tester);
     await _selectConfiguration(tester, BedConfigurations.single);
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('Dalej'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Reserve'));
+    await tester.tap(find.text('Zarezerwuj'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Wystąpił problem. Sprobuj ponownie'), findsOneWidget);
+    expect(find.text('Wystąpił problem. Spróbuj ponownie'), findsOneWidget);
     expect(reservationRepository.addReservationCalls, 0);
   });
 }

@@ -1,86 +1,83 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/models/room.dart';
+import 'package:hotel_app/theme/app_theme.dart';
+import 'package:hotel_app/widgets/app_card.dart';
+import 'package:hotel_app/widgets/status_badge.dart';
 
 class RoomButton extends StatelessWidget {
   const RoomButton({
     super.key,
     required this.room,
     required this.occupied,
+    required this.onTap,
   });
 
   final Room room;
   final bool occupied;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final statusColor = occupied
-        ? const Color(0xFFD96B6B)
-        : const Color(0xFF62B47A);
+    final textTheme = Theme.of(context).textTheme;
+    final statusColors = occupied ? AppColors.occupied : AppColors.free;
     final statusText = occupied ? 'Zajęty' : 'Wolny';
 
-    return ElevatedButton(
-      style: ElevatedButton.styleFrom(
-        padding: const EdgeInsets.all(16),
-        backgroundColor: Theme.of(context).colorScheme.surface,
-        foregroundColor: Theme.of(context).colorScheme.onSurface,
-        elevation: 3,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+    return AppCard(
+      // Pastel tile tinted by status, as in the inspiration dashboards.
+      color: occupied ? AppColors.tileOccupied : AppColors.tileFree,
+      borderColor: occupied
+          ? AppColors.tileOccupiedBorder
+          : AppColors.tileFreeBorder,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md + 4,
+        vertical: AppSpacing.md,
       ),
-      onPressed: () {
-        showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: Text('Pokój ${room.roomNumber}'),
-            content: Text(
-              'Pojemność: ${room.capacity}\n'
-              'Dodatkowe łóżko: ${room.extraBed ? 'Tak' : 'Nie'}\n'
-              'Status: $statusText',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(dialogContext).pop(),
-                child: const Text('Zamknij'),
-              ),
-            ],
-          ),
-        );
-      },
+      onTap: onTap,
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             'Pokój ${room.roomNumber}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.18),
-              border: Border.all(color: statusColor, width: 1.5),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              statusText,
-              style: TextStyle(
-                color: statusColor,
-                fontWeight: FontWeight.w600,
-                fontSize: 18,
-              ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
             ),
           ),
-          const SizedBox(height: 12),
-          Text(
-            'podgląd >',
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurface.withValues(
-                alpha: 0.5,
+          StatusBadge(
+            label: statusText,
+            colors: statusColors,
+            icon: occupied
+                ? Icons.do_not_disturb_on_outlined
+                : Icons.check_circle_outline_rounded,
+          ),
+          Row(
+            children: [
+              const Icon(
+                Icons.people_alt_outlined,
+                size: 22,
+                color: AppColors.textSecondary,
               ),
-              fontSize: 14,
-            ),
+              const SizedBox(width: AppSpacing.xs + 2),
+              Text('${room.capacity}', style: textTheme.bodyLarge),
+              if (room.extraBed) ...[
+                const SizedBox(width: AppSpacing.md),
+                const Icon(
+                  Icons.add_box_outlined,
+                  size: 22,
+                  color: AppColors.textSecondary,
+                ),
+                const SizedBox(width: AppSpacing.xs + 2),
+                const Icon(
+                  Icons.single_bed_outlined,
+                  size: 22,
+                  color: AppColors.textSecondary,
+                ),
+              ],
+              const Spacer(),
+              Text('rezerwacje >', style: textTheme.bodySmall),
+            ],
           ),
         ],
       ),

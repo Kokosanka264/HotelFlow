@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/reservation_repository.dart';
 import 'package:hotel_app/models/reservation.dart';
+import 'package:hotel_app/theme/app_theme.dart';
+import 'package:hotel_app/widgets/reservation_list_card.dart';
 
 class ListViewPanelReservations extends StatefulWidget {
   const ListViewPanelReservations({
@@ -57,14 +59,22 @@ class _ListViewPanelReservationsState extends State<ListViewPanelReservations> {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
+                style: textTheme.bodyLarge,
                 decoration: const InputDecoration(
                   labelText: 'Wyszukaj rezerwacje',
                   prefixIcon: Icon(Icons.search),
@@ -81,33 +91,28 @@ class _ListViewPanelReservationsState extends State<ListViewPanelReservations> {
                 },
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('Znaleziono: ${reservations.length}'),
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  'Znaleziono: ${reservations.length}',
+                  style: textTheme.bodySmall,
+                ),
               ),
             ],
           ),
         ),
         Expanded(
           child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.lg,
+              0,
+              AppSpacing.lg,
+              AppSpacing.lg,
+            ),
             itemCount: reservations.length,
             itemBuilder: (context, index) {
               final reservation = reservations[index];
-              return ListTile(
-                title: Text('Rezerwacja #${reservation.id}'),
-                subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '${reservation.guestName} ${reservation.guestSurname}',
-                    ),
-                    Text(
-                      reservation.email?.trim().isNotEmpty == true
-                          ? reservation.email!
-                          : 'Brak adresu e-mail',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
+              return ReservationListCard(
+                reservation: reservation,
                 onTap: () => widget.onReservationPressed(reservation),
               );
             },

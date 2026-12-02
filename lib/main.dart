@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'database/database_helper.dart';
 import 'Panels/hotel_flow_splash_screen.dart';
 import 'Panels/main_frame.dart';
+import 'theme/app_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -24,13 +26,18 @@ class _HotelFlowState extends State<HotelFlow> {
       DatabaseHelper.initialize(),
       Future<void>.delayed(const Duration(seconds: 5)),
     ]);
-    
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: AppTheme.light,
+      // Polish for all built-in Flutter widgets (date pickers, month and day
+      // names, "Anuluj"/"OK" buttons, text field context menus).
+      locale: const Locale('pl'),
+      supportedLocales: const [Locale('pl')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: FutureBuilder<void>(
         future: _initialization,
         builder: (context, snapshot) {
@@ -38,10 +45,19 @@ class _HotelFlowState extends State<HotelFlow> {
             return const HotelFlowSplashScreen();
           }
           if (snapshot.hasError) {
-            return Scaffold(
+            // Technical details (often in English) go to the console only.
+            debugPrint('HotelFlow startup failed: ${snapshot.error}');
+            return const Scaffold(
               body: Center(
-                child: Text(
-                  'Nie udało się uruchomić HotelFlow: ${snapshot.error}',
+                child: Padding(
+                  padding: AppSpacing.page,
+                  child: Text(
+                    'Nie udało się uruchomić HotelFlow.\n'
+                    'Nie udało się otworzyć bazy danych. Zamknij aplikację i '
+                    'uruchom ją ponownie. Jeśli problem się powtórzy, '
+                    'skontaktuj się z osobą, która opiekuje się programem.',
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
             );

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/guest_repository.dart';
+import 'package:hotel_app/methods/error_messages.dart';
 import 'package:hotel_app/models/guest.dart';
+import 'package:hotel_app/theme/app_theme.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 class GuestManagePanel extends StatefulWidget {
@@ -16,6 +18,7 @@ class GuestManagePanel extends StatefulWidget {
   @override
   State<GuestManagePanel> createState() => _GuestManagePanelState();
 }
+
 class _GuestManagePanelState extends State<GuestManagePanel> {
   late final TextEditingController _nameController;
   late final TextEditingController _surnameController;
@@ -33,8 +36,9 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
     _phoneController = TextEditingController(
       text: widget.guest.phoneNumber ?? '',
     );
-    _canDeleteGuest =
-        widget.guestRepository.getReservationsByGuestId(widget.guest.id).isEmpty;
+    _canDeleteGuest = widget.guestRepository
+        .getReservationsByGuestId(widget.guest.id)
+        .isEmpty;
   }
 
   @override
@@ -48,7 +52,7 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
 
   String? _required(String? value, String label) {
     if (value == null || value.trim().isEmpty) {
-      return '$label is required.';
+      return 'Pole „$label” jest wymagane.';
     }
     return null;
   }
@@ -56,8 +60,8 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
   Future<void> _saveGuest() async {
     final name = _nameController.text.trim();
     final surname = _surnameController.text.trim();
-    if (_required(name, 'Name') != null ||
-        _required(surname, 'Surname') != null) {
+    if (_required(name, 'Imię') != null ||
+        _required(surname, 'Nazwisko') != null) {
       setState(() {});
       return;
     }
@@ -83,9 +87,9 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
         return;
       }
       if (!updated) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nie znaleziono gościa.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Nie znaleziono gościa.')));
         return;
       }
       Navigator.of(context).pop(
@@ -100,7 +104,11 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
     } on ArgumentError catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(error.message?.toString() ?? 'Invalid guest.')),
+          SnackBar(
+            content: Text(
+              polishErrorMessage(error, fallback: 'Nieprawidłowe dane gościa.'),
+            ),
+          ),
         );
       }
     } finally {
@@ -116,15 +124,14 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        content: const Text(
-          'Jesteś pewny, że chcech usunąć tego gościa?',
-        ),
+        content: const Text('Czy na pewno chcesz usunąć tego gościa?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Anuluj'),
           ),
           ElevatedButton(
+            style: AppButtonStyles.danger,
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Usuń gościa'),
           ),
@@ -141,33 +148,38 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
         return;
       }
       if (!removed) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Nie znaleziono gościa.')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Nie znaleziono gościa.')));
         return;
       }
       Navigator.of(context).pop(true);
     } on SqliteException catch (error) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Nie można usunąć gościa: $error')));
+      debugPrint('Could not remove guest: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Nie można usunąć gościa. Spróbuj ponownie.'),
+        ),
+      );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: AppSpacing.page,
       child: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Zarządzaj gościem',
-                    style: TextStyle(fontSize: 24),
+                    style: textTheme.headlineSmall,
                   ),
                 ),
                 IconButton(
@@ -179,33 +191,49 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
                 ),
               ],
             ),
-            const SizedBox(height: 24),
-            const Text(
-              'Zmień dane gościa',
-              style: TextStyle(fontSize: 20),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
+            Text('Zmień dane gościa', style: textTheme.titleMedium),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _nameController,
-              decoration: const InputDecoration(labelText: 'Imię'),
+              style: textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                labelText: 'Imię',
+                prefixIcon: Icon(Icons.person_outline_rounded),
+              ),
               validator: (value) => _required(value, 'Imię'),
             ),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _surnameController,
-              decoration: const InputDecoration(labelText: 'Nazwisko'),
+              style: textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                labelText: 'Nazwisko',
+                prefixIcon: Icon(Icons.badge_outlined),
+              ),
               validator: (value) => _required(value, 'Nazwisko'),
             ),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _emailController,
-              decoration: const InputDecoration(labelText: 'Adres e-mail'),
+              style: textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                labelText: 'Adres e-mail',
+                prefixIcon: Icon(Icons.mail_outline_rounded),
+              ),
               keyboardType: TextInputType.emailAddress,
             ),
+            const SizedBox(height: AppSpacing.md),
             TextFormField(
               controller: _phoneController,
-              decoration: const InputDecoration(labelText: 'Numer telefonu'),
+              style: textTheme.bodyLarge,
+              decoration: const InputDecoration(
+                labelText: 'Numer telefonu',
+                prefixIcon: Icon(Icons.phone_outlined),
+              ),
               keyboardType: TextInputType.phone,
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: AppSpacing.lg),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
@@ -213,14 +241,17 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
                   message: _canDeleteGuest
                       ? 'Usuń gościa'
                       : 'Nie można usunąć gościa z rezerwacjami',
-                  child: ElevatedButton(
+                  child: ElevatedButton.icon(
+                    style: AppButtonStyles.danger,
                     onPressed: _canDeleteGuest ? _removeGuest : null,
-                    child: const Text('Usuń gościa'),
+                    icon: const Icon(Icons.delete_outline_rounded),
+                    label: const Text('Usuń gościa'),
                   ),
                 ),
-                ElevatedButton(
+                ElevatedButton.icon(
                   onPressed: _isSaving ? null : _saveGuest,
-                  child: const Text('Zapisz'),
+                  icon: const Icon(Icons.save_outlined),
+                  label: const Text('Zapisz'),
                 ),
               ],
             ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hotel_app/Panels/Guest%20Panel/guest_reservations_panel.dart';
 import 'package:hotel_app/database/guest_repository.dart';
 import 'package:hotel_app/models/guest.dart';
+import 'package:hotel_app/theme/app_theme.dart';
 
 class GuestsListView extends StatefulWidget {
   const GuestsListView({super.key, required this.guestRepository});
@@ -17,31 +18,44 @@ class _GuestsListViewState extends State<GuestsListView> {
   late List<Guest> _guests = widget.guestRepository.getGuestsBySearch(search);
 
   void _showGuestDetails(Guest guest) {
-    showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-        child: SizedBox(
-          width: 700,
-          height: 600,
-          child: GuestReservationsPanel(
-            guest: guest,
-            guestRepository: widget.guestRepository,
-          ),
-        ),
-      ),
+    showGuestDetailsDialog(
+      context,
+      guest: guest,
+      guestRepository: widget.guestRepository,
     );
   }
 
+  static final ButtonStyle _guestRowStyle = ElevatedButton.styleFrom(
+    backgroundColor: AppColors.surface,
+    foregroundColor: AppColors.textPrimary,
+    elevation: 0,
+    minimumSize: const Size.fromHeight(64),
+    alignment: Alignment.centerLeft,
+    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+    shape: const RoundedRectangleBorder(
+      borderRadius: AppRadius.mdAll,
+      side: BorderSide(color: AppColors.border),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.md,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               TextField(
+                style: textTheme.bodyLarge,
                 decoration: const InputDecoration(
                   labelText: 'Wyszukaj klienta',
                   prefixIcon: Icon(Icons.search),
@@ -54,27 +68,60 @@ class _GuestsListViewState extends State<GuestsListView> {
                 },
               ),
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text('Znaleziono: ${_guests.length}'),
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(
+                  'Znaleziono: ${_guests.length}',
+                  style: textTheme.bodySmall,
+                ),
               ),
             ],
           ),
         ),
         Expanded(
           child: _guests.isEmpty
-              ? const Center(child: Text('Nie znaleziono gości.'))
+              ? Center(
+                  child: Text(
+                    'Nie znaleziono gości.',
+                    style: textTheme.bodyLarge,
+                  ),
+                )
               : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    0,
+                    AppSpacing.lg,
+                    AppSpacing.lg,
+                  ),
                   itemCount: _guests.length,
                   itemBuilder: (context, index) {
                     final guest = _guests[index];
                     return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm + 2),
                       child: ElevatedButton(
+                        style: _guestRowStyle,
                         onPressed: () => _showGuestDetails(guest),
-                        child: Text('${guest.name} ${guest.surname}'),
+                        child: Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 22,
+                              backgroundColor: AppColors.primaryContainer,
+                              foregroundColor: AppColors.primary,
+                              child: const Icon(Icons.person_rounded),
+                            ),
+                            const SizedBox(width: AppSpacing.md),
+                            Expanded(
+                              child: Text(
+                                '${guest.name} ${guest.surname}',
+                                style: textTheme.titleMedium,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: AppColors.textSecondary,
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

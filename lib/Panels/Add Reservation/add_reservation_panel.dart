@@ -9,6 +9,8 @@ import 'package:hotel_app/models/room.dart';
 import 'package:hotel_app/Panels/Add%20Reservation/reservation_guest_stage.dart';
 import 'package:hotel_app/Panels/Add Reservation/reservation_price_stage.dart';
 import 'package:hotel_app/Panels/Add%20Reservation/reservation_room_stage.dart';
+import 'package:hotel_app/methods/error_messages.dart';
+import 'package:hotel_app/theme/app_theme.dart';
 import 'package:sqlite3/sqlite3.dart' show SqliteException;
 
 class AddReservationPanel extends StatefulWidget {
@@ -54,6 +56,13 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
   final _phoneController = TextEditingController();
   int _stage = 0;
   bool _isSubmitting = false;
+
+  /// Existing guest the user confirmed after the guest data step, or null
+  /// to add a new guest.
+  int? _existingGuestId;
+
+  /// The e-mail and phone that [_existingGuestId] was decided for.
+  String? _checkedGuestContact;
 
   @override
   void initState() {
@@ -122,7 +131,7 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
                 .isAfter(calendarDate(widget.checkIn)))) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Guests and dates must be valid before continuing.'),
+          content: Text('Przed przejściem dalej popraw daty i liczbę gości.'),
         ),
       );
       return false;
@@ -130,7 +139,9 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
     if (_stage == 1 && !_hasEnoughSpots) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Selected room capacity is too small for the guests.'),
+          content: Text(
+            'Wybrane pokoje mają za mało miejsc dla wszystkich gości.',
+          ),
         ),
       );
       return false;
@@ -138,13 +149,57 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
     return true;
   }
 
-  void _goNext() {
+  String? get _email {
+    final text = _emailController.text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  String? get _phoneNumber {
+    final text = _phoneController.text.trim();
+    return text.isEmpty ? null : text;
+  }
+
+  Future<void> _goNext() async {
     if (!_validateCurrentStage()) {
+      return;
+    }
+    if (_stage == 0 && !await _checkExistingGuest()) {
+      return;
+    }
+    if (!mounted) {
       return;
     }
     setState(() {
       _stage++;
     });
+  }
+
+  /// After the guest data step: if the e-mail or phone matches a guest
+  /// already in the database, asks whether it is the same person.
+  /// Asks again only when the e-mail or phone has changed since.
+  /// Returns false when the question was not answered.
+  Future<bool> _checkExistingGuest() async {
+    final email = _email;
+    final phoneNumber = _phoneNumber;
+    final contactKey = '${email ?? ''}|${phoneNumber ?? ''}';
+    if (contactKey == _checkedGuestContact) {
+      return true;
+    }
+
+    final matchingGuest = email == null && phoneNumber == null
+        ? null
+        : _guestRepository.findGuest(email: email, phoneNumber: phoneNumber);
+    int? guestId;
+    if (matchingGuest != null) {
+      final confirmation = await _confirmGuest(matchingGuest);
+      if (!mounted || confirmation == null) {
+        return false;
+      }
+      guestId = confirmation ? matchingGuest.id : null;
+    }
+    _existingGuestId = guestId;
+    _checkedGuestContact = contactKey;
+    return true;
   }
 
   void _goBack() {
@@ -178,22 +233,10 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
       _isSubmitting = true;
     });
     try {
-      final email = _emailController.text.trim().isEmpty
-          ? null
-          : _emailController.text.trim();
-      final phoneNumber = _phoneController.text.trim().isEmpty
-          ? null
-          : _phoneController.text.trim();
-      final matchingGuest = email == null && phoneNumber == null
-          ? null
-          : _guestRepository.findGuest(email: email, phoneNumber: phoneNumber);
-      final confirmation = matchingGuest == null
-          ? null
-          : await _confirmGuest(matchingGuest);
-      if (!mounted || (matchingGuest != null && confirmation == null)) {
-        return;
-      }
-      final guestId = confirmation == true ? matchingGuest?.id : null;
+      final email = _email;
+      final phoneNumber = _phoneNumber;
+      // Decided right after the guest data step (see _checkExistingGuest).
+      final guestId = _existingGuestId;
 
       final roomsWereAvailable = _reservationRepository.areRoomsStillAvailable(
         availableRooms: widget.availableRooms ?? widget.selectedRooms,
@@ -247,15 +290,23 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
       }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error.message?.toString() ?? 'Invalid reservation.'),
+          content: Text(
+            polishErrorMessage(
+              error,
+              fallback: 'Nieprawidłowe dane rezerwacji.',
+            ),
+          ),
         ),
       );
     } on SqliteException catch (error) {
+      debugPrint('Could not save reservation: $error');
       if (!mounted) {
         return;
       }
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not save reservation: $error')),
+        const SnackBar(
+          content: Text('Nie udało się zapisać rezerwacji. Spróbuj ponownie.'),
+        ),
       );
     } finally {
       if (mounted) {
@@ -279,7 +330,7 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
             const Text('Czy to ten sam gość?'),
             const SizedBox(height: 12),
             Text('${guest.name} ${guest.surname}'),
-            if (guest.email != null) Text('Email: ${guest.email}'),
+            if (guest.email != null) Text('E-mail: ${guest.email}'),
             if (guest.phoneNumber != null)
               Text('Telefon: ${guest.phoneNumber}'),
           ],
@@ -301,9 +352,9 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
 
   String _stageTitle() {
     return switch (_stage) {
-      0 => 'Guest details',
-      1 => 'Room configuration',
-      _ => 'Prices and confirmation',
+      0 => 'Dane gościa',
+      1 => 'Konfiguracja pokoi',
+      _ => 'Ceny i potwierdzenie',
     };
   }
 
@@ -375,20 +426,38 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
     final isLastStage = _stage == 2;
 
     return Dialog(
-      insetPadding: const EdgeInsets.all(16),
+      insetPadding: AppSpacing.card,
       child: SizedBox(
         width: screenSize.width * 0.9,
         height: screenSize.height * 0.9,
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 20, 12, 12),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.md - 4,
+              ),
               child: Row(
                 children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: AppColors.primaryContainer,
+                      borderRadius: AppRadius.mdAll,
+                    ),
+                    child: const Icon(
+                      Icons.add_task_rounded,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(
-                      'New reservation - ${_stageTitle()}',
-                      style: const TextStyle(fontSize: 24),
+                      'Nowa rezerwacja - ${_stageTitle()}',
+                      style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   IconButton(
@@ -401,54 +470,74 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
               child: Row(
                 children: [
                   for (var index = 0; index < 3; index++)
                     Expanded(
-                      child: Container(
-                        margin: EdgeInsets.only(right: index == 2 ? 0 : 6),
-                        height: 6,
-                        color: index <= _stage
-                            ? Theme.of(context).colorScheme.primary
-                            : Theme.of(context)
-                                  .colorScheme
-                                  .surfaceContainerHighest,
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: EdgeInsets.only(
+                          right: index == 2 ? 0 : AppSpacing.sm,
+                        ),
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: index <= _stage
+                              ? AppColors.primary
+                              : AppColors.border,
+                          borderRadius: AppRadius.smAll,
+                        ),
                       ),
                     ),
                 ],
               ),
             ),
+            const SizedBox(height: AppSpacing.sm),
             Expanded(
               child: Form(
                 key: _stageFormKeys[_stage],
                 child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
+                  padding: AppSpacing.page,
                   child: _stageContent(),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.all(16),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.md,
+              ),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: AppColors.border)),
+              ),
               child: Row(
                 children: [
                   TextButton(
                     onPressed: _isSubmitting
                         ? null
                         : () => Navigator.of(context).pop(false),
-                    child: const Text('Cancel'),
+                    child: const Text('Anuluj'),
                   ),
                   const Spacer(),
                   if (_stage > 0)
-                    TextButton(onPressed: _goBack, child: const Text('Back')),
-                  const SizedBox(width: 8),
-                  ElevatedButton(
+                    OutlinedButton.icon(
+                      onPressed: _goBack,
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      label: const Text('Wstecz'),
+                    ),
+                  const SizedBox(width: AppSpacing.md - 4),
+                  ElevatedButton.icon(
                     onPressed: _isSubmitting
                         ? null
                         : isLastStage
                         ? _submitReservation
                         : _goNext,
-                    child: Text(isLastStage ? 'Reserve' : 'Next'),
+                    icon: Icon(
+                      isLastStage
+                          ? Icons.check_rounded
+                          : Icons.arrow_forward_rounded,
+                    ),
+                    label: Text(isLastStage ? 'Zarezerwuj' : 'Dalej'),
                   ),
                 ],
               ),
