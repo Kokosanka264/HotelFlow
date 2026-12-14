@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/pricing_repository.dart';
+import 'package:hotel_app/Panels/Settings/backup_settings_panel.dart';
+import 'package:hotel_app/Panels/Settings/email_settings_panel.dart';
 import 'package:hotel_app/Panels/Settings/price_changing_panel.dart';
 import 'package:hotel_app/theme/app_theme.dart';
 import 'package:hotel_app/widgets/sidebar_button.dart';
@@ -77,6 +79,26 @@ class _SettingsPanelState extends State<SettingsPanel> {
                                 });
                               },
                             ),
+                            SidebarButton(
+                              text: 'Poczta e-mail',
+                              icon: Icons.mail_outline_rounded,
+                              isSelected: selectedSection == 2,
+                              onPressed: () {
+                                setState(() {
+                                  selectedSection = 2;
+                                });
+                              },
+                            ),
+                            SidebarButton(
+                              text: 'Kopia zapasowa',
+                              icon: Icons.backup_outlined,
+                              isSelected: selectedSection == 3,
+                              onPressed: () {
+                                setState(() {
+                                  selectedSection = 3;
+                                });
+                              },
+                            ),
                           ],
                         ),
                       ),
@@ -89,14 +111,17 @@ class _SettingsPanelState extends State<SettingsPanel> {
                             side: BorderSide(color: AppColors.border),
                           ),
                           clipBehavior: Clip.antiAlias,
-                          child: selectedSection == 0
-                              ? PriceChangingPanel(
-                                  pricingRepository: widget.pricingRepository,
-                                )
-                              : ReservationHistoryPanel(
-                                  reservationRepository:
-                                      widget.reservationRepository,
-                                ),
+                          child: switch (selectedSection) {
+                            0 => PriceChangingPanel(
+                              pricingRepository: widget.pricingRepository,
+                            ),
+                            2 => const EmailSettingsPanel(),
+                            3 => const BackupSettingsPanel(),
+                            _ => ReservationHistoryPanel(
+                              reservationRepository:
+                                  widget.reservationRepository,
+                            ),
+                          },
                         ),
                       ),
                     ],

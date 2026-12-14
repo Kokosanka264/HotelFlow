@@ -42,7 +42,7 @@ Future<void> _pump(
   ReservationRepository repository, {
   VoidCallback? onBack,
 }) async {
-  tester.view.physicalSize = const Size(1400, 900);
+  tester.view.physicalSize = const Size(1400, 1800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -70,7 +70,8 @@ void main() {
     expect(find.text('2 osoby'), findsOneWidget);
     expect(find.text('Tak'), findsOneWidget);
     expect(find.text('Wolny'), findsOneWidget);
-    expect(find.text('Nadchodzące rezerwacje (2 rezerwacje)'), findsOneWidget);
+    expect(find.text('Nadchodzące rezerwacje'), findsOneWidget);
+    expect(find.text('2 rezerwacje'), findsOneWidget);
     expect(find.text('Rezerwacja #3 · Anna Kowalska'), findsOneWidget);
     expect(find.text('Rezerwacja #10 · Ewa Kowalska'), findsOneWidget);
   });

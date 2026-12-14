@@ -4,16 +4,18 @@ import 'package:hotel_app/theme/app_theme.dart';
 
 void main() {
   final theme = AppTheme.light;
+  pastelContrastTests();
 
-  test('uses Inter as the app font', () {
-    expect(theme.textTheme.bodyMedium!.fontFamily, 'Inter');
-    expect(theme.textTheme.titleLarge!.fontFamily, 'Inter');
+  test('uses Outfit as the app font', () {
+    expect(theme.textTheme.bodyMedium!.fontFamily, 'Outfit');
+    expect(theme.textTheme.titleLarge!.fontFamily, 'Outfit');
   });
 
   test('body text is at least 16 px and form input 18 px', () {
     expect(theme.textTheme.bodyMedium!.fontSize, 16);
     expect(theme.textTheme.bodyLarge!.fontSize, 18);
-    expect(theme.textTheme.bodySmall!.fontSize, greaterThanOrEqualTo(15));
+    expect(theme.textTheme.bodySmall!.fontSize, greaterThanOrEqualTo(16));
+    expect(theme.textTheme.labelSmall!.fontSize, greaterThanOrEqualTo(16));
   });
 
   test('uses brand colours', () {
@@ -60,5 +62,41 @@ void main() {
 
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+}
+
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance();
+  final lb = b.computeLuminance();
+  final hi = la > lb ? la : lb;
+  final lo = la > lb ? lb : la;
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+void pastelContrastTests() {
+  test('pastel text passes WCAG AA on its own tile', () {
+    for (final colors in [
+      AppPastels.sky,
+      AppPastels.mint,
+      AppPastels.lavender,
+      AppPastels.peach,
+      AppPastels.rose,
+    ]) {
+      expect(
+        _contrast(colors.foreground, colors.background),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+  });
+
+  test('secondary text passes WCAG AA on page background and sheet', () {
+    expect(
+      _contrast(AppColors.textSecondary, AppColors.background),
+      greaterThanOrEqualTo(4.5),
+    );
+    expect(
+      _contrast(AppColors.textSecondary, AppColors.sheet),
+      greaterThanOrEqualTo(4.5),
+    );
   });
 }

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/theme/app_theme.dart';
 
-/// Rounded pill showing a state such as "Wolny", "Zajęty" or "Przyjazd".
+/// Pastel pill showing a state such as "Wolny", "Zajęty" or "Przyjazd".
+/// Always carries text (and ideally an icon), never colour alone.
 class StatusBadge extends StatelessWidget {
   const StatusBadge({
     super.key,
@@ -27,8 +28,7 @@ class StatusBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: colors.background,
-        borderRadius: const BorderRadius.all(Radius.circular(999)),
-        border: Border.all(color: colors.foreground.withValues(alpha: 0.35)),
+        borderRadius: AppRadius.pill,
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

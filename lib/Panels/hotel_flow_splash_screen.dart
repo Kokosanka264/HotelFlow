@@ -31,7 +31,9 @@ class HotelFlowSplashScreen extends StatelessWidget {
                 const SizedBox(width: AppSpacing.lg),
                 Text(
                   'HotelFlow',
-                  style: Theme.of(context).textTheme.displaySmall,
+                  style: AppTypography.brand(
+                    Theme.of(context).textTheme.displaySmall,
+                  ),
                 ),
               ],
             ),

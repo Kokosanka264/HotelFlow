@@ -10,8 +10,16 @@ import 'package:hotel_app/models/room.dart';
 class GuestRepository {
   GuestRepository({Database? database})
     : _database = database ?? DatabaseHelper.database {
-    DatabaseHelper.ensureSearchIndexes(_database);
-    DatabaseHelper.rebuildSearchIndexes(_database);
+    // The app builds the search indexes once at startup
+    // (DatabaseHelper.setDatabase). Only a database without them, such as
+    // a test database, gets them here; rebuilding on every new repository
+    // was slow and ran inside other transactions.
+    final hasSearchIndex = _database
+        .select("SELECT 1 FROM sqlite_master WHERE name = 'guest_search'")
+        .isNotEmpty;
+    if (!hasSearchIndex) {
+      DatabaseHelper.rebuildSearchIndexes(_database);
+    }
   }
 
   final Database _database;
@@ -53,11 +61,26 @@ class GuestRepository {
     return findGuest(email: email, phoneNumber: phoneNumber)?.id;
   }
 
+  /// The one guest with this e-mail or phone, or null if there is none.
+  /// Throws [ArgumentError] when several guests match; use [findGuests]
+  /// when that can happen.
   Guest? findGuest({String? email, String? phoneNumber}) {
+    final guests = findGuests(email: email, phoneNumber: phoneNumber);
+    if (guests.length > 1) {
+      throw ArgumentError(
+        'Multiple guest records match the supplied email or phone number.',
+      );
+    }
+    return guests.isEmpty ? null : guests.single;
+  }
+
+  /// Every guest whose e-mail or phone number matches, oldest first.
+  /// Several guests may share a contact, e.g. family members with one phone.
+  List<Guest> findGuests({String? email, String? phoneNumber}) {
     final normalizedEmail = _normalize(email);
     final normalizedPhoneNumber = _normalize(phoneNumber);
     if (normalizedEmail == null && normalizedPhoneNumber == null) {
-      return null;
+      return const [];
     }
 
     final conditions = <String>[];
@@ -75,25 +98,20 @@ class GuestRepository {
       SELECT id, guest_name, guest_surname, email, phone_number
       FROM guests
       WHERE ${conditions.join(' OR ')}
-      LIMIT 2
+      ORDER BY id
       ''', arguments);
 
-    if (rows.length > 1) {
-      throw ArgumentError(
-        'Multiple guest records match the supplied email or phone number.',
-      );
-    }
-    if (rows.isEmpty) {
-      return null;
-    }
-    final row = rows.single;
-    return Guest(
-      id: row['id'] as int,
-      name: row['guest_name'] as String,
-      surname: row['guest_surname'] as String,
-      email: row['email'] as String?,
-      phoneNumber: row['phone_number'] as String?,
-    );
+    return rows
+        .map(
+          (row) => Guest(
+            id: row['id'] as int,
+            name: row['guest_name'] as String,
+            surname: row['guest_surname'] as String,
+            email: row['email'] as String?,
+            phoneNumber: row['phone_number'] as String?,
+          ),
+        )
+        .toList();
   }
 
   int addGuest(

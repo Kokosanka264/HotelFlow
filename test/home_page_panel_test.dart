@@ -21,7 +21,8 @@ class _FakeReservationRepository extends ReservationRepository {
   int addReservationCalls = 0;
 
   @override
-  void addReservation({
+  int addReservation({
+    required int totalGrosze,
     required Map<Room, BedConfigurations> reservedRooms,
     Map<Room, bool> extraBeds = const {},
     required String guestName,
@@ -34,7 +35,17 @@ class _FakeReservationRepository extends ReservationRepository {
     required DateTime checkOutDate,
   }) {
     addReservationCalls++;
+    return 100 + addReservationCalls;
   }
+}
+
+/// The reservation form opens on the guest data step; fill it in and go
+/// on to the room configuration step.
+Future<void> _fillGuestAndGoToRooms(WidgetTester tester) async {
+  await tester.enterText(find.byType(TextFormField).at(0), 'Alex');
+  await tester.enterText(find.byType(TextFormField).at(1), 'Guest');
+  await tester.tap(find.text('Dalej'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -71,6 +82,7 @@ void main() {
       await tester.ensureVisible(find.text('Dodaj rezerwację'));
       await tester.tap(find.text('Dodaj rezerwację'));
       await tester.pumpAndSettle();
+      await _fillGuestAndGoToRooms(tester);
 
       final configurationSection = find.byType(RoomConfigurationSection);
       expect(
@@ -116,13 +128,17 @@ void main() {
     await tester.ensureVisible(find.text('Dodaj rezerwację'));
     await tester.tap(find.text('Dodaj rezerwację'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), 'Alex');
-    await tester.enterText(find.byType(TextFormField).at(1), 'Guest');
+    await _fillGuestAndGoToRooms(tester);
     final singleBedTile = find.text('Pojedyncze łóżko');
     await tester.ensureVisible(singleBedTile);
     await tester.tap(singleBedTile);
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Dalej'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Zarezerwuj'));
+    await tester.pumpAndSettle();
+    // Close the "reservation saved" message.
+    await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
 
     expect(reservationRepository.addReservationCalls, 1);
@@ -159,7 +175,7 @@ void main() {
     await tester.ensureVisible(find.text('Dodaj rezerwację'));
     await tester.tap(find.text('Dodaj rezerwację'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Delete'));
+    await tester.tap(find.text('Anuluj'));
     await tester.pumpAndSettle();
 
     expect(find.text('Dodaj rezerwację'), findsOneWidget);

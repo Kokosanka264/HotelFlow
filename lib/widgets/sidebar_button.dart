@@ -15,7 +15,7 @@ class SidebarButton extends StatelessWidget {
   final bool paintBackground;
 
   /// Height of the button itself; [extent] includes the vertical gap.
-  static const double height = 56;
+  static const double height = 48;
   static const double verticalGap = AppSpacing.xs;
   static const double extent = height + 2 * verticalGap;
   static const double horizontalInset = AppSpacing.md - 4;
@@ -76,14 +76,14 @@ class SidebarButton extends StatelessWidget {
                   curve: AppMotion.curve,
                   tween: ColorTween(end: foreground),
                   builder: (context, color, _) =>
-                      Icon(icon, color: color, size: 26),
+                      Icon(icon, color: color, size: 22),
                 ),
                 const SizedBox(width: AppSpacing.md - 4),
                 Expanded(
                   child: AnimatedDefaultTextStyle(
                     duration: AppMotion.duration,
                     curve: AppMotion.curve,
-                    style: Theme.of(context).textTheme.titleMedium!.copyWith(
+                    style: Theme.of(context).textTheme.titleSmall!.copyWith(
                       color: foreground,
                       fontWeight: isSelected
                           ? FontWeight.w700

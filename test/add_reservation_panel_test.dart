@@ -1,8 +1,12 @@
+import 'dart:io' show SocketException;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hotel_app/Panels/Add Reservation/add_reservation_panel.dart';
 import 'package:hotel_app/database/guest_repository.dart';
 import 'package:hotel_app/database/reservation_repository.dart';
+import 'package:hotel_app/email/email_message.dart';
+import 'package:hotel_app/email/email_sender.dart';
 import 'package:hotel_app/models/bed_configuration.dart';
 import 'package:hotel_app/models/room.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -12,6 +16,7 @@ Widget _buildForm({
   int numberOfGuests = 3,
   ReservationRepository? reservationRepository,
   GuestRepository? guestRepository,
+  EmailSender? emailSender,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -22,6 +27,7 @@ Widget _buildForm({
         selectedRooms: rooms,
         reservationRepository: reservationRepository,
         guestRepository: guestRepository,
+        emailSender: emailSender ?? _FakeEmailSender(),
       ),
     ),
   );
@@ -31,19 +37,15 @@ class _FakeReservationRepository extends ReservationRepository {
   int? guestId;
   Map<Room, bool> extraBeds = const {};
   int addReservationCalls = 0;
+  int? totalGrosze;
+
+  /// False = someone booked the rooms meanwhile: saving fails like the
+  /// real repository does.
   bool roomsStillAvailable = true;
 
   @override
-  bool areRoomsStillAvailable({
-    required List<Room> availableRooms,
-    required DateTime checkInDate,
-    required DateTime checkOutDate,
-  }) {
-    return roomsStillAvailable;
-  }
-
-  @override
-  void addReservation({
+  int addReservation({
+    required int totalGrosze,
     required Map<Room, BedConfigurations> reservedRooms,
     Map<Room, bool> extraBeds = const {},
     required String guestName,
@@ -55,9 +57,32 @@ class _FakeReservationRepository extends ReservationRepository {
     required DateTime checkInDate,
     required DateTime checkOutDate,
   }) {
+    if (!roomsStillAvailable) {
+      throw RoomsTakenException([
+        for (final room in reservedRooms.keys) room.roomNumber,
+      ]);
+    }
     this.guestId = guestId;
     this.extraBeds = extraBeds;
+    this.totalGrosze = totalGrosze;
     addReservationCalls++;
+    return 100 + addReservationCalls;
+  }
+}
+
+class _FakeEmailSender implements EmailSender {
+  _FakeEmailSender({this.fails = false});
+
+  final bool fails;
+  final sent = <EmailMessage>[];
+
+  @override
+  Future<EmailDelivery> send(EmailMessage message) async {
+    if (fails) {
+      throw const SocketException('offline');
+    }
+    sent.add(message);
+    return const EmailDelivery(preview: true);
   }
 }
 
@@ -281,6 +306,57 @@ void main() {
     );
   }
 
+  for (final pickExisting in [true, false]) {
+    testWidgets(
+      pickExisting
+          ? 'lets the user pick one of several guests sharing a contact'
+          : 'adds a new guest when several guests share a contact',
+      (tester) async {
+        guestRepository.addGuest('Alex', 'Guest', 'family@example.com', null);
+        final secondId = guestRepository.addGuest(
+          'Sam',
+          'Guest',
+          'family@example.com',
+          null,
+        );
+        final reservationRepository = _FakeReservationRepository();
+        await tester.pumpWidget(
+          _buildForm(
+            rooms: [_room(id: 1, capacity: 2)],
+            numberOfGuests: 1,
+            reservationRepository: reservationRepository,
+            guestRepository: guestRepository,
+          ),
+        );
+
+        await _fillGuestStage(tester, email: 'family@example.com');
+        await _goToRoomStage(tester);
+
+        // Used to throw and leave the wizard stuck on the first step.
+        expect(
+          find.text('Znaleziono kilku gości z tym kontaktem'),
+          findsOneWidget,
+        );
+        expect(find.text('Alex Guest'), findsOneWidget);
+        expect(find.text('Sam Guest'), findsOneWidget);
+        await tester.tap(
+          find.text(pickExisting ? 'Sam Guest' : 'Nie, dodaj nowego gościa'),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Konfiguracja pokoi'), findsOneWidget);
+
+        await _selectConfiguration(tester, BedConfigurations.single);
+        await tester.tap(find.text('Dalej'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Zarezerwuj'));
+        await tester.pumpAndSettle();
+
+        expect(reservationRepository.addReservationCalls, 1);
+        expect(reservationRepository.guestId, pickExisting ? secondId : isNull);
+      },
+    );
+  }
+
   for (final useExtraBed in [true, false]) {
     testWidgets('passes extra bed selection $useExtraBed to the reservation', (
       tester,
@@ -312,6 +388,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(reservationRepository.extraBeds[room], useExtraBed);
+      // Default prices, 2 nights: 300 zł per room (+ 60 zł extra bed).
+      expect(
+        reservationRepository.totalGrosze,
+        useExtraBed ? 2 * (30000 + 6000) : 2 * 30000,
+      );
     });
   }
 
@@ -337,7 +418,116 @@ void main() {
     await tester.tap(find.text('Zarezerwuj'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Wystąpił problem. Spróbuj ponownie'), findsOneWidget);
+    expect(
+      find.text(
+        'Pokój 1 jest już zajęty w tym terminie. Rezerwacja nie została '
+        'zapisana. Zamknij okno i wyszukaj wolne pokoje jeszcze raz.',
+      ),
+      findsOneWidget,
+    );
     expect(reservationRepository.addReservationCalls, 0);
+    // The form stays open so nothing typed in is lost.
+    expect(find.text('Zarezerwuj'), findsOneWidget);
+  });
+
+  test('rooms-taken message names every taken room', () {
+    expect(
+      roomsTakenMessage(['3', '12']),
+      startsWith('Pokoje 3, 12 są już zajęte w tym terminie.'),
+    );
+  });
+
+  Future<void> submitSingleRoomReservation(
+    WidgetTester tester, {
+    required _FakeReservationRepository reservationRepository,
+    required _FakeEmailSender emailSender,
+    String email = '',
+  }) async {
+    await tester.pumpWidget(
+      _buildForm(
+        rooms: [_room(id: 1, capacity: 2)],
+        numberOfGuests: 1,
+        reservationRepository: reservationRepository,
+        guestRepository: guestRepository,
+        emailSender: emailSender,
+      ),
+    );
+    await _fillGuestStage(tester, email: email);
+    await _goToRoomStage(tester);
+    await _selectConfiguration(tester, BedConfigurations.single);
+    await tester.tap(find.text('Dalej'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zarezerwuj'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('sends a confirmation e-mail after saving the reservation', (
+    tester,
+  ) async {
+    final reservationRepository = _FakeReservationRepository();
+    final emailSender = _FakeEmailSender();
+
+    await submitSingleRoomReservation(
+      tester,
+      reservationRepository: reservationRepository,
+      emailSender: emailSender,
+      email: 'alex@example.com',
+    );
+
+    expect(reservationRepository.addReservationCalls, 1);
+    expect(emailSender.sent, hasLength(1));
+    final message = emailSender.sent.single;
+    expect(message.to, 'alex@example.com');
+    // The number returned by the repository goes into the e-mail.
+    expect(message.subject, contains('nr 101'));
+    expect(message.body, contains('Gość: Alex Guest'));
+    expect(
+      find.textContaining('Rezerwacja nr 101 została pomyślnie dodana.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Tryb testowy'), findsOneWidget);
+
+    await tester.tap(find.text('Pokaż e-mail'));
+    await tester.pumpAndSettle();
+    expect(find.text('Podgląd e-maila do gościa'), findsOneWidget);
+    expect(find.textContaining('Numer rezerwacji: 101'), findsOneWidget);
+  });
+
+  testWidgets('sends no e-mail when the guest gave no address', (tester) async {
+    final reservationRepository = _FakeReservationRepository();
+    final emailSender = _FakeEmailSender();
+
+    await submitSingleRoomReservation(
+      tester,
+      reservationRepository: reservationRepository,
+      emailSender: emailSender,
+    );
+
+    expect(reservationRepository.addReservationCalls, 1);
+    expect(emailSender.sent, isEmpty);
+    expect(find.text('Pokaż e-mail'), findsNothing);
+  });
+
+  testWidgets('a failed e-mail keeps the reservation and says so', (
+    tester,
+  ) async {
+    final reservationRepository = _FakeReservationRepository();
+
+    await submitSingleRoomReservation(
+      tester,
+      reservationRepository: reservationRepository,
+      emailSender: _FakeEmailSender(fails: true),
+      email: 'alex@example.com',
+    );
+
+    expect(reservationRepository.addReservationCalls, 1);
+    expect(
+      find.textContaining('Rezerwacja nr 101 została pomyślnie dodana.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Nie udało się wysłać potwierdzenia e-mail'),
+      findsOneWidget,
+    );
   });
 }

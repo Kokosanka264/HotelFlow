@@ -803,4 +803,10 @@ extension StayStatusDisplay on StayStatus {
       foreground: AppColors.textSecondary,
     ),
   };
+
+  IconData get icon => switch (this) {
+    StayStatus.upcoming => Icons.schedule_rounded,
+    StayStatus.current => Icons.hotel_rounded,
+    StayStatus.finished => Icons.check_rounded,
+  };
 }

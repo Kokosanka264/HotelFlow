@@ -54,23 +54,23 @@ class _SidebarPanelState extends State<SidebarPanel> {
     ];
 
     return Container(
-      width: 240,
+      width: 212,
       color: AppColors.sidebar,
       child: Column(
         children: [
           // HOTELFLOW LOGO
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.xl,
-              AppSpacing.lg,
-              AppSpacing.lg,
+              AppSpacing.md + 4,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.md,
             ),
             child: Row(
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 40,
+                  height: 40,
                   decoration: const BoxDecoration(
                     color: AppColors.accent,
                     borderRadius: AppRadius.mdAll,
@@ -78,7 +78,7 @@ class _SidebarPanelState extends State<SidebarPanel> {
                   child: const Icon(
                     Icons.hotel_rounded,
                     color: AppColors.onPrimary,
-                    size: 28,
+                    size: 24,
                   ),
                 ),
                 const SizedBox(width: AppSpacing.md - 4),
@@ -88,10 +88,8 @@ class _SidebarPanelState extends State<SidebarPanel> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       "HotelFlow",
-                      style: textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.sidebarForeground,
-                      ),
+                      style: AppTypography.brand(textTheme.titleLarge)
+                          .copyWith(color: AppColors.sidebarForeground),
                     ),
                   ),
                 ),
@@ -107,10 +105,10 @@ class _SidebarPanelState extends State<SidebarPanel> {
           // MENU TITLE
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.lg,
-              AppSpacing.sm,
+              AppSpacing.md + 4,
+              AppSpacing.md,
+              AppSpacing.md,
+              AppSpacing.xs,
             ),
             child: Align(
               alignment: Alignment.centerLeft,
@@ -195,11 +193,11 @@ class _SidebarPanelState extends State<SidebarPanel> {
               AppSpacing.lg,
               AppSpacing.lg,
             ),
-            child: Align(
-              alignment: Alignment.centerLeft,
+            child: Center(
               child: Text(
                 "HotelFlow v1.0",
-                style: textTheme.bodySmall?.copyWith(
+                textAlign: TextAlign.center,
+                style: AppTypography.fineprint.copyWith(
                   color: AppColors.sidebarMuted,
                 ),
               ),

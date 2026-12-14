@@ -3,6 +3,9 @@ import 'package:hotel_app/theme/app_theme.dart';
 
 /// Rounded card that floats on a soft shadow. Optionally clickable,
 /// selectable and tinted (pastel tiles).
+///
+/// Elevated cards have no outline (the shadow separates them); flat cards
+/// get a quiet [AppColors.divider] outline so they stay visible on white.
 class AppCard extends StatelessWidget {
   const AppCard({
     super.key,
@@ -27,6 +30,17 @@ class AppCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final BorderSide side;
+    if (selected) {
+      side = const BorderSide(color: AppColors.primary, width: 2);
+    } else if (borderColor != null) {
+      side = BorderSide(color: borderColor!);
+    } else if (elevated) {
+      side = BorderSide.none;
+    } else {
+      side = const BorderSide(color: AppColors.divider);
+    }
+
     return DecoratedBox(
       decoration: BoxDecoration(
         borderRadius: AppRadius.mdAll,
@@ -38,12 +52,7 @@ class AppCard extends StatelessWidget {
             : (color ?? AppColors.surface),
         shape: RoundedRectangleBorder(
           borderRadius: AppRadius.mdAll,
-          side: BorderSide(
-            color: selected
-                ? AppColors.primary
-                : (borderColor ?? AppColors.border),
-            width: selected ? 2 : 1,
-          ),
+          side: side,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

@@ -7,11 +7,12 @@ import 'package:hotel_app/models/room.dart';
 import 'package:hotel_app/theme/app_theme.dart';
 import 'package:hotel_app/widgets/app_card.dart';
 import 'package:hotel_app/widgets/page_header.dart';
-import 'package:hotel_app/widgets/stay_reservation_row.dart';
+import 'package:hotel_app/widgets/stat_tile.dart';
 import 'package:hotel_app/widgets/status_badge.dart';
+import 'package:hotel_app/widgets/stay_reservation_row.dart';
 
-/// "Pokój 7" page inside the Rooms tab: a strip with the room's facts and,
-/// below, every current and future reservation of this room.
+/// "Pokój 7" page inside the Rooms tab: three stat tiles with the room's
+/// facts and every current and future reservation.
 class RoomDetailsPanel extends StatefulWidget {
   const RoomDetailsPanel({
     super.key,
@@ -56,8 +57,8 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> {
     final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: AppSpacing.xl),
         children: [
           PageHeader(
             title: 'Pokój ${widget.room.roomNumber}',
@@ -68,139 +69,172 @@ class _RoomDetailsPanelState extends State<RoomDetailsPanel> {
               label: const Text('Wróć do listy pokoi'),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: _RoomInfoStrip(room: widget.room, occupied: widget.occupied),
+          _Section(
+            child: _RoomStatTiles(room: widget.room, occupied: widget.occupied),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              0,
-              AppSpacing.lg,
-              AppSpacing.md,
-            ),
-            child: Text(
-              'Nadchodzące rezerwacje '
-              '(${DisplayFormat.reservations(reservations.length)})',
-              style: textTheme.titleLarge,
-            ),
-          ),
-          Expanded(
-            child: reservations.isEmpty
-                ? Padding(
-                    padding: const EdgeInsets.all(AppSpacing.xl),
-                    child: Text(
-                      'Brak nadchodzących rezerwacji w tym pokoju.',
-                      textAlign: TextAlign.center,
-                      style: textTheme.bodyLarge,
-                    ),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      0,
-                      AppSpacing.lg,
-                      AppSpacing.lg,
-                    ),
-                    itemCount: reservations.length,
-                    separatorBuilder: (_, _) =>
-                        const SizedBox(height: AppSpacing.sm + 2),
-                    itemBuilder: (context, index) {
-                      final reservation = reservations[index];
-                      return StayReservationRow(
-                        reservation: reservation,
-                        showGuest: true,
-                        onTap: () => _openReservation(reservation),
-                      );
-                    },
+          _Section(
+            bottom: AppSpacing.md,
+            child: Row(
+              children: [
+                Text(
+                  'Nadchodzące rezerwacje',
+                  style: textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                StatusBadge(
+                  dense: true,
+                  label: DisplayFormat.reservations(reservations.length),
+                  colors: AppPastels.sky,
+                ),
+              ],
+            ),
           ),
+          if (reservations.isEmpty)
+            const _Section(child: _EmptyReservations())
+          else
+            for (final reservation in reservations)
+              _Section(
+                bottom: AppSpacing.sm + 4,
+                child: StayReservationRow(
+                  reservation: reservation,
+                  showGuest: true,
+                  onTap: () => _openReservation(reservation),
+                ),
+              ),
         ],
       ),
     );
   }
 }
 
-/// [ Pojemność: 2 osoby | Dodatkowe łóżko: Tak | Dziś: Wolny ]
-class _RoomInfoStrip extends StatelessWidget {
-  const _RoomInfoStrip({required this.room, required this.occupied});
+/// Horizontal page padding shared by every block on this page.
+class _Section extends StatelessWidget {
+  const _Section({required this.child, this.bottom = AppSpacing.lg});
+
+  final Widget child;
+  final double bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(AppSpacing.lg, 0, AppSpacing.lg, bottom),
+      child: child,
+    );
+  }
+}
+
+// ── Stat tiles ─────────────────────────────────────────────────────────────
+
+/// [ Pojemność: 2 osoby ] [ Dodatkowe łóżko: Tak ] [ Dziś: Wolny ]
+class _RoomStatTiles extends StatelessWidget {
+  const _RoomStatTiles({required this.room, required this.occupied});
 
   final Room room;
   final bool occupied;
 
   @override
   Widget build(BuildContext context) {
+    final tiles = [
+      StatTile(
+        icon: Icons.people_alt_outlined,
+        label: 'Pojemność',
+        value: '${room.capacity}',
+        unit: 'osoby',
+        colors: AppPastels.sky,
+      ),
+      StatTile(
+        icon: Icons.single_bed_outlined,
+        label: 'Dodatkowe łóżko',
+        value: room.extraBed ? 'Tak' : 'Nie',
+        colors: AppPastels.lavender,
+      ),
+      StatTile(
+        icon: occupied
+            ? Icons.do_not_disturb_on_outlined
+            : Icons.check_circle_outline_rounded,
+        label: 'Dziś',
+        value: occupied ? 'Zajęty' : 'Wolny',
+        colors: occupied ? AppColors.occupied : AppColors.free,
+      ),
+    ];
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Side by side when there is room, stacked on narrow windows.
+        if (constraints.maxWidth < 640) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final tile in tiles)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                  child: tile,
+                ),
+            ],
+          );
+        }
+        return Row(
+          children: [
+            for (var i = 0; i < tiles.length; i++) ...[
+              if (i > 0) const SizedBox(width: AppSpacing.md),
+              Expanded(child: tiles[i]),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+// ── Empty state ────────────────────────────────────────────────────────────
+
+class _EmptyReservations extends StatelessWidget {
+  const _EmptyReservations();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return AppCard(
+      elevated: false,
+      color: AppColors.surfaceMuted,
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.lg,
-        vertical: AppSpacing.md,
+        vertical: AppSpacing.xl,
       ),
-      child: Wrap(
-        spacing: AppSpacing.xl,
-        runSpacing: AppSpacing.md,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      child: Column(
         children: [
-          _InfoItem(
-            icon: Icons.people_alt_outlined,
-            label: 'Pojemność',
-            child: _value(context, '${room.capacity} osoby'),
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: AppPastels.mint.background,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.event_available_rounded,
+              size: 36,
+              color: AppPastels.mint.foreground,
+            ),
           ),
-          _InfoItem(
-            icon: Icons.single_bed_outlined,
-            label: 'Dodatkowe łóżko',
-            child: _value(context, room.extraBed ? 'Tak' : 'Nie'),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Brak nadchodzących rezerwacji w tym pokoju.',
+            textAlign: TextAlign.center,
+            style: textTheme.titleMedium,
           ),
-          _InfoItem(
-            icon: Icons.today_outlined,
-            label: 'Dziś',
-            child: StatusBadge(
-              dense: true,
-              label: occupied ? 'Zajęty' : 'Wolny',
-              colors: occupied ? AppColors.occupied : AppColors.free,
-              icon: occupied
-                  ? Icons.do_not_disturb_on_outlined
-                  : Icons.check_circle_outline_rounded,
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Pokój jest wolny. Nową rezerwację dodasz w zakładce '
+            '„Nowa rezerwacja”.',
+            textAlign: TextAlign.center,
+            style: textTheme.bodyLarge?.copyWith(
+              color: AppColors.textSecondary,
             ),
           ),
         ],
       ),
-    );
-  }
-
-  Widget _value(BuildContext context, String text) => Text(
-    text,
-    style: Theme.of(context).textTheme.titleMedium
-        ?.copyWith(fontWeight: FontWeight.w700),
-  );
-}
-
-class _InfoItem extends StatelessWidget {
-  const _InfoItem({
-    required this.icon,
-    required this.label,
-    required this.child,
-  });
-
-  final IconData icon;
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(icon, size: 24, color: AppColors.primary),
-        const SizedBox(width: AppSpacing.sm),
-        Text('$label:', style: Theme.of(context).textTheme.bodyLarge),
-        const SizedBox(width: AppSpacing.sm),
-        child,
-      ],
     );
   }
 }

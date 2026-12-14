@@ -4,7 +4,7 @@ This document tracks known gaps that remain in the current implementation.
 
 | ID | Issue | Status |
 |---|---|---|
-| 1 | Re-check room overlap while saving a reservation | Open |
+| 1 | Re-check room overlap while saving a reservation | Done (2026-12-14) |
 | 2 | Normalize dates and define “today” consistently in the hotel timezone | Open |
 | 3 | Add automated tests for FTS search, date boundaries, cleanup and transactions | Open |
 | 4 | Decide when the two-month reservation cleanup should run | Open |
@@ -19,7 +19,10 @@ transaction currently inserts the reservation and room assignments without repea
 the overlap query. A second user or process could therefore create a conflicting
 reservation between the search and save steps.
 
-Expected solution: re-check every selected room inside the write transaction and abort
+Solved: `addReservation` re-checks every selected room inside the write transaction and
+throws `RoomsTakenException` (room numbers); the form shows which rooms are taken.
+
+Original plan: re-check every selected room inside the write transaction and abort
 with a clear error if any interval overlaps.
 
 ## 2. Date and timezone consistency

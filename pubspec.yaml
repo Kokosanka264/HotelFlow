@@ -39,6 +39,9 @@ dependencies:
   sqlite3: ^3.8.0
   path: ^1.9.1
   path_provider: ^2.1.6
+  mailer: ^7.3.1
+  flutter_secure_storage: ^11.2.0
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:
@@ -62,16 +65,17 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
-  # Inter 4.1 (rsms/inter), SIL Open Font License 1.1 — see assets/fonts/inter/OFL.txt
+  # Outfit (Outfitio/Outfit-Fonts), SIL Open Font License 1.1 — see
+  # assets/fonts/outfit/OFL.txt
   fonts:
-    - family: Inter
+    - family: Outfit
       fonts:
-        - asset: assets/fonts/inter/Inter-Regular.ttf
-        - asset: assets/fonts/inter/Inter-Medium.ttf
+        - asset: assets/fonts/outfit/Outfit-Regular.ttf
+        - asset: assets/fonts/outfit/Outfit-Medium.ttf
           weight: 500
-        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+        - asset: assets/fonts/outfit/Outfit-SemiBold.ttf
           weight: 600
-        - asset: assets/fonts/inter/Inter-Bold.ttf
+        - asset: assets/fonts/outfit/Outfit-Bold.ttf
           weight: 700
 
   # To add assets to your application, add an assets section, like this:

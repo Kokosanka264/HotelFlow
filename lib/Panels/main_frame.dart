@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:hotel_app/theme/app_theme.dart';
+import 'package:hotel_app/widgets/content_sheet.dart';
 
 import 'sidebar_panel.dart';
 import 'main_panel.dart';
@@ -28,7 +29,11 @@ class _MainFrameState extends State<MainFrame> {
                 onPageSelected: changePage,
                 selectedIndex: isSettingsOpen ? 5 : selectedIndex,
               ),
-              Expanded(child: MainPanel(selectedIndex: selectedIndex)),
+              Expanded(
+                child: ContentSheet(
+                  child: MainPanel(selectedIndex: selectedIndex),
+                ),
+              ),
             ],
           ),
           // Settings fades in (and gently grows) instead of popping up.

@@ -60,7 +60,6 @@ class _HomePagePanelState extends State<HomePagePanel> {
           checkOut: selectedDateCheckOut,
           numberOfGuests: numberOfGuests,
           selectedRooms: selectedRooms,
-          availableRooms: selectedRooms,
           reservationRepository: widget.reservationRepository,
           pricingRepository: widget.pricingRepository,
         );

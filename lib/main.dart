@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'database/database_backup.dart';
 import 'database/database_helper.dart';
 import 'Panels/hotel_flow_splash_screen.dart';
 import 'Panels/main_frame.dart';
@@ -23,9 +24,21 @@ class _HotelFlowState extends State<HotelFlow> {
 
   Future<void> _initialize() async {
     await Future.wait([
-      DatabaseHelper.initialize(),
+      _openDatabaseAndBackUp(),
       Future<void>.delayed(const Duration(seconds: 5)),
     ]);
+  }
+
+  /// Opens the database, then makes the daily backup while the splash
+  /// screen is showing. A failed backup never stops the app; its reason is
+  /// shown in Settings.
+  Future<void> _openDatabaseAndBackUp() async {
+    await DatabaseHelper.initialize();
+    try {
+      await DatabaseBackup().runIfDue();
+    } catch (error) {
+      debugPrint('Automatic backup failed: $error');
+    }
   }
 
   @override

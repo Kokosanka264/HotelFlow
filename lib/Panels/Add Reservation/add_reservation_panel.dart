@@ -3,9 +3,15 @@ import 'package:hotel_app/database/calendar_date.dart';
 import 'package:hotel_app/database/guest_repository.dart';
 import 'package:hotel_app/database/pricing_repository.dart';
 import 'package:hotel_app/database/reservation_repository.dart';
+import 'package:hotel_app/email/email_message.dart';
+import 'package:hotel_app/email/email_sender.dart';
+import 'package:hotel_app/email/smtp_email_sender.dart';
+import 'package:hotel_app/email/reservation_confirmation_email.dart';
 import 'package:hotel_app/models/bed_configuration.dart';
 import 'package:hotel_app/models/guest.dart';
+import 'package:hotel_app/models/reservation.dart';
 import 'package:hotel_app/models/room.dart';
+import 'package:hotel_app/widgets/email_preview_dialog.dart';
 import 'package:hotel_app/Panels/Add%20Reservation/reservation_guest_stage.dart';
 import 'package:hotel_app/Panels/Add Reservation/reservation_price_stage.dart';
 import 'package:hotel_app/Panels/Add%20Reservation/reservation_room_stage.dart';
@@ -20,20 +26,24 @@ class AddReservationPanel extends StatefulWidget {
     required this.checkOut,
     required this.numberOfGuests,
     required this.selectedRooms,
-    this.availableRooms,
     this.reservationRepository,
     this.guestRepository,
     this.pricingRepository,
+    this.emailSender,
   });
 
   final DateTime checkIn;
   final DateTime checkOut;
   final int numberOfGuests;
   final List<Room> selectedRooms;
-  final List<Room>? availableRooms;
   final ReservationRepository? reservationRepository;
   final GuestRepository? guestRepository;
   final PricingRepository? pricingRepository;
+
+  /// Sends the confirmation e-mail. Defaults to [ConfiguredEmailSender]:
+  /// the hotel mailbox if sending is turned on in Settings, otherwise test
+  /// mode (nothing is sent, a preview is saved).
+  final EmailSender? emailSender;
 
   @override
   State<AddReservationPanel> createState() => _AddReservationPanelState();
@@ -46,6 +56,8 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
   late final _reservationRepository =
       widget.reservationRepository ?? ReservationRepository();
   late final _guestRepository = widget.guestRepository ?? GuestRepository();
+  late final EmailSender _emailSender =
+      widget.emailSender ?? ConfiguredEmailSender();
   late final _pricingSettings =
       (widget.pricingRepository ?? PricingRepository()).getSettings();
   final _roomRateControllers = <int, TextEditingController>{};
@@ -163,8 +175,26 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
     if (!_validateCurrentStage()) {
       return;
     }
-    if (_stage == 0 && !await _checkExistingGuest()) {
-      return;
+    if (_stage == 0) {
+      final bool guestChecked;
+      try {
+        guestChecked = await _checkExistingGuest();
+      } on SqliteException catch (error) {
+        debugPrint('Could not look up existing guests: $error');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Nie udało się sprawdzić gości w bazie. Spróbuj ponownie.',
+              ),
+            ),
+          );
+        }
+        return;
+      }
+      if (!guestChecked) {
+        return;
+      }
     }
     if (!mounted) {
       return;
@@ -174,8 +204,9 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
     });
   }
 
-  /// After the guest data step: if the e-mail or phone matches a guest
-  /// already in the database, asks whether it is the same person.
+  /// After the guest data step: if the e-mail or phone matches guests
+  /// already in the database, asks whether it is one of them. Several
+  /// guests can share a contact (e.g. a family phone).
   /// Asks again only when the e-mail or phone has changed since.
   /// Returns false when the question was not answered.
   Future<bool> _checkExistingGuest() async {
@@ -186,16 +217,22 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
       return true;
     }
 
-    final matchingGuest = email == null && phoneNumber == null
-        ? null
-        : _guestRepository.findGuest(email: email, phoneNumber: phoneNumber);
+    final matchingGuests = email == null && phoneNumber == null
+        ? const <Guest>[]
+        : _guestRepository.findGuests(email: email, phoneNumber: phoneNumber);
     int? guestId;
-    if (matchingGuest != null) {
-      final confirmation = await _confirmGuest(matchingGuest);
+    if (matchingGuests.length == 1) {
+      final confirmation = await _confirmGuest(matchingGuests.single);
       if (!mounted || confirmation == null) {
         return false;
       }
-      guestId = confirmation ? matchingGuest.id : null;
+      guestId = confirmation ? matchingGuests.single.id : null;
+    } else if (matchingGuests.length > 1) {
+      final choice = await _chooseGuest(matchingGuests);
+      if (!mounted || choice == null) {
+        return false;
+      }
+      guestId = choice.guestId;
     }
     _existingGuestId = guestId;
     _checkedGuestContact = contactKey;
@@ -238,26 +275,16 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
       // Decided right after the guest data step (see _checkExistingGuest).
       final guestId = _existingGuestId;
 
-      final roomsWereAvailable = _reservationRepository.areRoomsStillAvailable(
-        availableRooms: widget.availableRooms ?? widget.selectedRooms,
-        checkInDate: widget.checkIn,
-        checkOutDate: widget.checkOut,
-      );
-      if (!roomsWereAvailable) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Wystąpił problem. Spróbuj ponownie')),
-          );
-        }
-        return;
-      }
-
-      _reservationRepository.setNextReservationTotalGrosze(totalGrosze);
-      _reservationRepository.addReservation(
+      // addReservation checks again that the rooms are still free and
+      // throws RoomsTakenException if not (handled below).
+      final guestName = _firstNameController.text.trim();
+      final guestSurname = _lastNameController.text.trim();
+      final reservationId = _reservationRepository.addReservation(
+        totalGrosze: totalGrosze,
         reservedRooms: reservedRooms,
         extraBeds: extraBeds,
-        guestName: _firstNameController.text.trim(),
-        guestSurname: _lastNameController.text.trim(),
+        guestName: guestName,
+        guestSurname: guestSurname,
         email: email,
         phoneNumber: phoneNumber,
         guestId: guestId,
@@ -265,25 +292,47 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
         checkInDate: widget.checkIn,
         checkOutDate: widget.checkOut,
       );
+
+      // The reservation is saved; the e-mail is extra. A failed e-mail never
+      // undoes the reservation, it only shows a note.
+      _ConfirmationEmailResult? emailResult;
+      if (email != null) {
+        emailResult = await _sendConfirmationEmail(
+          Reservation(
+            id: reservationId,
+            reservedRooms: widget.selectedRooms,
+            bedConfigurations: {
+              for (final entry in reservedRooms.entries)
+                entry.key.id: entry.value,
+            },
+            extraBeds: {
+              for (final entry in extraBeds.entries) entry.key.id: entry.value,
+            },
+            guestName: guestName,
+            guestSurname: guestSurname,
+            email: email,
+            phoneNumber: phoneNumber,
+            guestCount: widget.numberOfGuests,
+            checkInDate: widget.checkIn,
+            checkOutDate: widget.checkOut,
+            totalGrosze: totalGrosze,
+          ),
+        );
+      }
       if (!mounted) {
         return;
       }
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Sukces'),
-          content: const Text('Rezerwacja została pomyślnie dodana.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('OK'),
-            ),
-          ],
-        ),
-      );
+      await _showSuccessDialog(reservationId, emailResult);
       if (mounted) {
         Navigator.of(context).pop(true);
       }
+    } on RoomsTakenException catch (error) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(roomsTakenMessage(error.roomNumbers))),
+      );
     } on ArgumentError catch (error) {
       if (!mounted) {
         return;
@@ -317,6 +366,72 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
     }
   }
 
+  Future<_ConfirmationEmailResult> _sendConfirmationEmail(
+    Reservation reservation,
+  ) async {
+    final message = ReservationConfirmationEmail.build(reservation);
+    try {
+      final delivery = await _emailSender.send(message);
+      return _ConfirmationEmailResult(message: message, delivery: delivery);
+    } catch (error) {
+      debugPrint('Could not send confirmation e-mail: $error');
+      return _ConfirmationEmailResult(
+        message: message,
+        errorText: error is EmailSendException ? error.message : null,
+      );
+    }
+  }
+
+  Future<void> _showSuccessDialog(
+    int reservationId,
+    _ConfirmationEmailResult? emailResult,
+  ) {
+    final delivery = emailResult?.delivery;
+    final String? emailNote;
+    if (emailResult == null) {
+      emailNote = null;
+    } else if (delivery == null) {
+      emailNote =
+          'Nie udało się wysłać potwierdzenia e-mail na adres '
+          '${emailResult.message.to}. Rezerwacja jest zapisana.'
+          '${emailResult.errorText == null ? '' : '\n${emailResult.errorText}'}';
+    } else if (delivery.preview) {
+      emailNote =
+          'Tryb testowy: potwierdzenie e-mail nie zostało wysłane, '
+          'zapisano tylko jego podgląd.';
+    } else {
+      emailNote = 'Potwierdzenie wysłano na adres ${emailResult.message.to}.';
+    }
+
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sukces'),
+        content: Text(
+          'Rezerwacja nr $reservationId została pomyślnie dodana.'
+          '${emailNote == null ? '' : '\n\n$emailNote'}',
+        ),
+        actions: [
+          if (emailResult != null && delivery != null)
+            TextButton.icon(
+              onPressed: () => showEmailPreviewDialog(
+                dialogContext,
+                message: emailResult.message,
+                preview: delivery.preview,
+                savedPath: delivery.savedPath,
+              ),
+              icon: const Icon(Icons.mail_outline_rounded),
+              label: const Text('Pokaż e-mail'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<bool?> _confirmGuest(Guest guest) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -348,6 +463,62 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
       ),
     );
     return confirmed;
+  }
+
+  /// Several guests share the typed e-mail or phone: lets the user pick
+  /// one of them or add a new guest. Null when nothing was chosen.
+  Future<_GuestChoice?> _chooseGuest(List<Guest> guests) {
+    return showDialog<_GuestChoice>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Znaleziono kilku gości z tym kontaktem'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Ten adres e-mail lub numer telefonu ma kilku gości. '
+                  'Wybierz, dla kogo jest rezerwacja, albo dodaj nowego gościa.',
+                ),
+                for (final guest in guests) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  OutlinedButton(
+                    onPressed: () =>
+                        Navigator.of(dialogContext).pop(_GuestChoice(guest.id)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppSpacing.sm,
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('${guest.name} ${guest.surname}'),
+                          if (guest.email != null)
+                            Text('E-mail: ${guest.email}'),
+                          if (guest.phoneNumber != null)
+                            Text('Telefon: ${guest.phoneNumber}'),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(const _GuestChoice(null)),
+            child: const Text('Nie, dodaj nowego gościa'),
+          ),
+        ],
+      ),
+    );
   }
 
   String _stageTitle() {
@@ -547,4 +718,37 @@ class _AddReservationPanelState extends State<AddReservationPanel> {
       ),
     );
   }
+}
+
+/// The confirmation e-mail and, if it went out, how it was delivered
+/// (`delivery` is null when sending failed).
+class _ConfirmationEmailResult {
+  const _ConfirmationEmailResult({
+    required this.message,
+    this.delivery,
+    this.errorText,
+  });
+
+  final EmailMessage message;
+  final EmailDelivery? delivery;
+
+  /// Why sending failed, in Polish, when known.
+  final String? errorText;
+}
+
+/// Tells reception which rooms were booked meanwhile and what to do.
+String roomsTakenMessage(List<String> roomNumbers) {
+  final rooms = roomNumbers.length == 1
+      ? 'Pokój ${roomNumbers.single} jest już zajęty'
+      : 'Pokoje ${roomNumbers.join(', ')} są już zajęte';
+  return '$rooms w tym terminie. Rezerwacja nie została '
+      'zapisana. Zamknij okno i wyszukaj wolne pokoje jeszcze raz.';
+}
+
+/// Answer to the "several guests share this contact" question.
+class _GuestChoice {
+  const _GuestChoice(this.guestId);
+
+  /// The chosen existing guest, or null to add a new guest.
+  final int? guestId;
 }

@@ -72,4 +72,29 @@ void main() {
       guestId,
     );
   });
+
+  test('findGuests returns every guest sharing a contact', () {
+    final repository = GuestRepository(database: database);
+    final first = repository.addGuest('Alex', 'Guest', null, '+48111222333');
+    final second = repository.addGuest('Sam', 'Guest', null, '+48111222333');
+    final third = repository.addGuest('Kim', 'Other', 'kim@example.com', null);
+
+    expect(
+      repository.findGuests(phoneNumber: '+48111222333').map((g) => g.id),
+      [first, second],
+    );
+    // E-mail OR phone: a different guest matching either one is included.
+    expect(
+      repository
+          .findGuests(email: 'kim@example.com', phoneNumber: '+48111222333')
+          .map((g) => g.id),
+      [first, second, third],
+    );
+    expect(repository.findGuests(email: 'missing@example.com'), isEmpty);
+    expect(repository.findGuests(), isEmpty);
+    expect(
+      () => repository.findGuest(phoneNumber: '+48111222333'),
+      throwsArgumentError,
+    );
+  });
 }

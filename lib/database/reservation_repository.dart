@@ -5,29 +5,48 @@ import 'database_helper.dart';
 
 import 'package:hotel_app/database/guest_repository.dart';
 import 'package:hotel_app/database/reservation_rooms_repository.dart';
-import 'package:hotel_app/database/room_repository.dart';
 import 'package:hotel_app/models/reservation.dart';
 import 'package:hotel_app/models/room.dart';
 
+/// Some of the chosen rooms were booked by someone else for an overlapping
+/// stay after they were shown as free. Nothing was saved.
+class RoomsTakenException implements Exception {
+  const RoomsTakenException(this.roomNumbers);
+
+  /// Numbers of the rooms that are no longer free, e.g. `['3', '12']`.
+  final List<String> roomNumbers;
+
+  @override
+  String toString() => 'RoomsTakenException: ${roomNumbers.join(', ')}';
+}
+
 class ReservationRepository {
-  int? _nextReservationTotalGrosze;
-
-  bool areRoomsStillAvailable({
-    required List<Room> availableRooms,
-    required DateTime checkInDate,
-    required DateTime checkOutDate,
-  }) {
-    final currentlyAvailableRooms = RoomRepository().getAvaliableRooms(
-      checkInDate,
-      checkOutDate,
-    );
-    final currentlyAvailableRoomIds = currentlyAvailableRooms
-        .map((room) => room.id)
-        .toSet();
-
-    return availableRooms.every(
-      (room) => currentlyAvailableRoomIds.contains(room.id),
-    );
+  /// Numbers of the [rooms] that already have a stay overlapping
+  /// `[checkIn, checkOut)`. A stay may start on another stay's checkout day.
+  List<String> _takenRoomNumbers(
+    Iterable<Room> rooms,
+    String checkIn,
+    String checkOut,
+  ) {
+    final database = DatabaseHelper.database;
+    return [
+      for (final room in rooms)
+        if (database
+            .select(
+              '''
+          SELECT 1
+          FROM reservation_rooms AS rr
+          JOIN reservations AS r ON r.id = rr.reservation_id
+          WHERE rr.room_id = ?
+            AND r.check_in_date < ?
+            AND r.check_out_date > ?
+          LIMIT 1
+          ''',
+              [room.id, checkOut, checkIn],
+            )
+            .isNotEmpty)
+          room.roomNumber,
+    ];
   }
 
   int seedFakeReservations({int count = 100}) {
@@ -162,14 +181,11 @@ class ReservationRepository {
     }
   }
 
-  void setNextReservationTotalGrosze(int totalGrosze) {
-    if (totalGrosze < 0) {
-      throw ArgumentError('Reservation total cannot be negative.');
-    }
-    _nextReservationTotalGrosze = totalGrosze;
-  }
-
-  void addReservation({
+  /// Saves the reservation and returns its new id (the reservation number).
+  /// [totalGrosze] is the price agreed now; it is stored as a snapshot and
+  /// never recomputed when prices change.
+  int addReservation({
+    required int totalGrosze,
     required Map<Room, BedConfigurations> reservedRooms,
     Map<Room, bool> extraBeds = const {},
     required String guestName,
@@ -181,6 +197,9 @@ class ReservationRepository {
     required DateTime checkInDate,
     required DateTime checkOutDate,
   }) {
+    if (totalGrosze < 0) {
+      throw ArgumentError('Reservation total cannot be negative.');
+    }
     final normalizedCheckIn = calendarDate(checkInDate);
     final normalizedCheckOut = calendarDate(checkOutDate);
     final totalCapacity = reservedRooms.entries.fold(
@@ -207,6 +226,17 @@ class ReservationRepository {
     database.execute('BEGIN TRANSACTION');
     var committed = false;
     try {
+      // Checked inside the write transaction, so nothing can book the same
+      // rooms between this check and the insert below.
+      final takenRooms = _takenRoomNumbers(
+        reservedRooms.keys,
+        calendarDateText(normalizedCheckIn),
+        calendarDateText(normalizedCheckOut),
+      );
+      if (takenRooms.isNotEmpty) {
+        throw RoomsTakenException(takenRooms);
+      }
+
       final guestRepository = GuestRepository();
       final resolvedGuestId =
           guestId ??
@@ -230,7 +260,7 @@ class ReservationRepository {
           guestCount,
           calendarDateText(normalizedCheckIn),
           calendarDateText(normalizedCheckOut),
-          _nextReservationTotalGrosze ?? 0,
+          totalGrosze,
         ],
       );
       final reservationId =
@@ -250,8 +280,8 @@ class ReservationRepository {
       database.execute('COMMIT');
       committed = true;
       DatabaseHelper.rebuildSearchIndexes();
+      return reservationId;
     } finally {
-      _nextReservationTotalGrosze = null;
       if (!committed) {
         database.execute('ROLLBACK');
       }
@@ -317,9 +347,13 @@ class ReservationRepository {
 
   List<Reservation> getPastReservations([String query = '']) {
     final ftsQuery = _ftsQuery(query);
+    // The search index is used only when searching, so an out-of-date
+    // index can never hide reservations from the plain list.
     final searchClause = ftsQuery == null
         ? ''
-        : 'AND reservation_search MATCH ?';
+        : 'AND reservations.id IN ('
+              'SELECT reservation_id FROM reservation_search '
+              'WHERE reservation_search MATCH ?)';
     final parameters = ftsQuery == null
         ? <Object?>[localTodayText()]
         : <Object?>[localTodayText(), ftsQuery];
@@ -328,8 +362,6 @@ class ReservationRepository {
              guests.email, guests.phone_number
       FROM reservations
       JOIN guests ON guests.id = reservations.guest_id
-      JOIN reservation_search ON reservation_search.reservation_id =
-        reservations.id
       WHERE DATE(reservations.check_out_date) < DATE(?)
         $searchClause
       ORDER BY reservations.check_out_date DESC, reservations.id ASC
@@ -372,9 +404,13 @@ class ReservationRepository {
   ]) {
     final offset = page * pageSize;
     final ftsQuery = _ftsQuery(query);
+    // The search index is used only when searching, so an out-of-date
+    // index can never hide reservations from the plain list.
     final searchClause = ftsQuery == null
         ? ''
-        : 'AND reservation_search MATCH ?';
+        : 'AND reservations.id IN ('
+              'SELECT reservation_id FROM reservation_search '
+              'WHERE reservation_search MATCH ?)';
     final parameters = ftsQuery == null
         ? <Object?>[localTodayText(), pageSize, offset]
         : <Object?>[localTodayText(), ftsQuery, pageSize, offset];
@@ -383,8 +419,6 @@ class ReservationRepository {
              guests.email, guests.phone_number
       FROM reservations
       JOIN guests ON guests.id = reservations.guest_id
-      JOIN reservation_search ON reservation_search.reservation_id =
-        reservations.id
       WHERE Date(reservations.check_out_date) >= Date(?)
         $searchClause
       ORDER BY reservations.check_in_date ASC, reservations.id ASC
