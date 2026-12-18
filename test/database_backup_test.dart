@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hotel_app/database/database_backup.dart';
+import 'package:hotel_app/database/database_helper.dart';
+import 'package:hotel_app/database/guest_repository.dart';
 import 'package:hotel_app/Panels/Settings/backup_settings_panel.dart';
 import 'package:hotel_app/theme/app_theme.dart';
 import 'package:path/path.dart' as p;
@@ -110,6 +112,107 @@ void main() {
     expect((await backup.loadSettings()).lastError, isNull);
   });
 
+  group('restoreFrom', () {
+    late Database hotelDb;
+
+    /// A database with the real HotelFlow schema, used as the app database.
+    DatabaseBackup makeHotelBackup() => DatabaseBackup(
+      database: hotelDb,
+      appDirectory: () async => appDir,
+      clock: () => now,
+    );
+
+    int guestCount(Database database) =>
+        database.select('SELECT COUNT(*) AS n FROM guests').first['n'] as int;
+
+    void addGuest(String name) => hotelDb.execute(
+      "INSERT INTO guests (guest_name, guest_surname) VALUES (?, 'Test')",
+      [name],
+    );
+
+    setUp(() {
+      hotelDb = sqlite3.openInMemory();
+      DatabaseHelper.useDatabaseForTesting(hotelDb);
+      DatabaseHelper.setDatabase();
+    });
+
+    tearDown(DatabaseHelper.closeDatabase);
+
+    test('brings back the data and keeps a copy of the current data', () async {
+      final backup = makeHotelBackup();
+      addGuest('Anna');
+      final saved = await backup.backupNow();
+
+      // Later changes that the restore should undo.
+      addGuest('Piotr');
+      hotelDb.execute('DELETE FROM guests WHERE guest_name = ?', ['Anna']);
+
+      now = now.add(const Duration(minutes: 1));
+      final safetyCopy = await backup.restoreFrom(saved);
+
+      final names = hotelDb
+          .select('SELECT guest_name FROM guests')
+          .map((row) => row['guest_name']);
+      expect(names, ['Anna']);
+      // Search finds restored guests.
+      expect(GuestRepository().getGuestsBySearch('Anna'), hasLength(1));
+
+      final copy = sqlite3.open(safetyCopy.path);
+      addTearDown(copy.close);
+      final copyNames = copy
+          .select('SELECT guest_name FROM guests')
+          .map((row) => row['guest_name']);
+      expect(copyNames, ['Piotr']);
+    });
+
+    test('refuses a file that is not a HotelFlow backup', () async {
+      addGuest('Anna');
+      final otherFile = File(p.join(temp.path, 'inna.db'));
+      sqlite3.open(otherFile.path)
+        ..execute('CREATE TABLE notes (text TEXT)')
+        ..close();
+
+      await expectLater(
+        makeHotelBackup().restoreFrom(otherFile),
+        throwsA(
+          isA<BackupException>().having(
+            (e) => e.message,
+            'message',
+            contains('nie jest kopią bazy HotelFlow'),
+          ),
+        ),
+      );
+      expect(guestCount(hotelDb), 1);
+    });
+
+    test('refuses a backup from a newer program version', () async {
+      final backup = makeHotelBackup();
+      final saved = await backup.backupNow();
+      sqlite3.open(saved.path)
+        ..execute('PRAGMA user_version = 99')
+        ..close();
+
+      await expectLater(
+        backup.restoreFrom(saved),
+        throwsA(
+          isA<BackupException>().having(
+            (e) => e.message,
+            'message',
+            contains('nowszej wersji'),
+          ),
+        ),
+      );
+    });
+
+    test('reads the date from the backup file name', () {
+      expect(
+        DatabaseBackup.backupTime(File('hotel-kopia-2026-12-10_081530.db')),
+        DateTime(2026, 12, 10, 8, 15, 30),
+      );
+      expect(DatabaseBackup.backupTime(File('inna.db')), isNull);
+    });
+  });
+
   group('BackupSettingsPanel', () {
     /// The panel does real file work, which only advances outside the fake
     /// test clock: let it run in short real-time steps until [finder] shows.
@@ -172,6 +275,67 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Przechowywanych kopii w folderze: 1'), findsOneWidget);
+    });
+
+    testWidgets('restore button brings back data from the chosen copy', (
+      tester,
+    ) async {
+      final hotelDb = sqlite3.openInMemory();
+      DatabaseHelper.useDatabaseForTesting(hotelDb);
+      DatabaseHelper.setDatabase();
+      addTearDown(DatabaseHelper.closeDatabase);
+      final backup = DatabaseBackup(
+        database: hotelDb,
+        appDirectory: () async => appDir,
+        clock: () => now,
+      );
+      hotelDb.execute(
+        "INSERT INTO guests (guest_name, guest_surname) VALUES ('Anna', 'X')",
+      );
+      await tester.runAsync(backup.backupNow);
+      hotelDb.execute('DELETE FROM guests');
+      now = now.add(const Duration(minutes: 1));
+
+      var restoredCalls = 0;
+      tester.view.physicalSize = const Size(1400, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.runAsync(
+        () => tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light,
+            home: Scaffold(
+              body: BackupSettingsPanel(
+                backup: backup,
+                onRestored: () => restoredCalls++,
+              ),
+            ),
+          ),
+        ),
+      );
+      await waitFor(tester, find.text('Przywróć dane z kopii…'));
+
+      await tapAndWait(
+        tester,
+        'Przywróć dane z kopii…',
+        find.text('10 grudnia 2026, godz. 08:15'),
+      );
+      await tapAndWait(
+        tester,
+        '10 grudnia 2026, godz. 08:15',
+        find.text('Przywrócić dane z kopii?'),
+      );
+      await tapAndWait(
+        tester,
+        'Przywróć dane z kopii',
+        find.textContaining('Przywrócono dane z kopii'),
+      );
+
+      expect(restoredCalls, 1);
+      expect(
+        hotelDb.select('SELECT guest_name FROM guests').single['guest_name'],
+        'Anna',
+      );
     });
 
     testWidgets('choosing a folder saves it', (tester) async {

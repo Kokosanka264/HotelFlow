@@ -37,7 +37,7 @@ class _HotelFlowState extends State<HotelFlow> {
   Future<void> _initialize() async {
     await Future.wait([
       _openDatabaseAndBackUp(),
-      Future<void>.delayed(const Duration(seconds: 5)),
+      Future<void>.delayed(const Duration(seconds: 2)),
     ]);
   }
 

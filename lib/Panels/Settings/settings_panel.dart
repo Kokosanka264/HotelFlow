@@ -14,9 +14,13 @@ class SettingsPanel extends StatefulWidget {
     required this.onClose,
     this.pricingRepository,
     this.reservationRepository,
+    this.onDataRestored,
   });
 
   final VoidCallback onClose;
+
+  /// Called after data was restored from a backup.
+  final VoidCallback? onDataRestored;
   final PricingRepository? pricingRepository;
   final ReservationRepository? reservationRepository;
   @override
@@ -116,7 +120,9 @@ class _SettingsPanelState extends State<SettingsPanel> {
                               pricingRepository: widget.pricingRepository,
                             ),
                             2 => const EmailSettingsPanel(),
-                            3 => const BackupSettingsPanel(),
+                            3 => BackupSettingsPanel(
+                              onRestored: widget.onDataRestored,
+                            ),
                             _ => ReservationHistoryPanel(
                               reservationRepository:
                                   widget.reservationRepository,

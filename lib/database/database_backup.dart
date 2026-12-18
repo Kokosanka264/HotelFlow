@@ -6,6 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
 
 import 'database_helper.dart';
+import 'database_migrations.dart';
+import 'database_validator.dart';
 
 /// Where backups go and when the last one was made.
 ///
@@ -133,7 +135,101 @@ class DatabaseBackup {
 
   /// Makes a backup right away and removes the oldest ones over
   /// [keepCount]. Throws [BackupException] with a Polish message.
-  Future<File> backupNow() async {
+  Future<File> backupNow() => _backup(removeOld: true);
+
+  /// Replaces all data in the database with the data from [backupFile].
+  ///
+  /// Checks the file first, then saves a copy of the current data (so the
+  /// restore can be undone) and returns that copy. An older backup is
+  /// upgraded to the current schema. Throws [BackupException] with a
+  /// Polish message; in that case the current data is left unchanged.
+  Future<File> restoreFrom(File backupFile) async {
+    final Database source;
+    try {
+      source = sqlite3.open(backupFile.path, mode: OpenMode.readOnly);
+    } on SqliteException catch (error) {
+      throw BackupException(
+        'Nie udało się otworzyć pliku ${backupFile.path}. '
+        'Sprawdź, czy dysk lub pendrive jest podłączony.',
+        error,
+      );
+    }
+    try {
+      _checkRestorable(source);
+      // Kept, not pruned: the file being restored may be the oldest copy.
+      final File safetyCopy;
+      try {
+        safetyCopy = await _backup(removeOld: false);
+      } on BackupException catch (error) {
+        throw BackupException(
+          'Nie przywrócono kopii, bo nie udało się najpierw zabezpieczyć '
+          'obecnych danych. ${error.message}',
+          error.cause,
+        );
+      }
+      try {
+        // Copies the whole file in one step: either everything is replaced
+        // or nothing is.
+        await source.backup(_db, nPage: -1).drain<void>();
+        DatabaseMigrations.runMigrations(_db);
+        DatabaseHelper.rebuildSearchIndexes(_db);
+      } catch (error) {
+        throw BackupException(
+          'Nie udało się przywrócić kopii. Obecne dane zapisano wcześniej '
+          'w pliku ${safetyCopy.path}.',
+          error,
+        );
+      }
+      return safetyCopy;
+    } finally {
+      source.close();
+    }
+  }
+
+  /// Throws [BackupException] unless [source] is an undamaged HotelFlow
+  /// database this version of the program can open.
+  void _checkRestorable(Database source) {
+    const notHotelFlow =
+        'Ten plik nie jest kopią bazy HotelFlow albo jest uszkodzony. '
+        'Wybierz inną kopię.';
+    try {
+      final integrity = source.select('PRAGMA integrity_check');
+      if (integrity.isEmpty || integrity.first.values.first != 'ok') {
+        throw const BackupException(notHotelFlow);
+      }
+      final version =
+          source.select('PRAGMA user_version').first['user_version'] as int;
+      if (version > DatabaseMigrations.currentDatabaseVersion) {
+        throw const BackupException(
+          'Ta kopia pochodzi z nowszej wersji programu HotelFlow. '
+          'Zaktualizuj program, zanim ją przywrócisz.',
+        );
+      }
+      if (version < 1) {
+        throw const BackupException(notHotelFlow);
+      }
+      DatabaseValidator.validate(source, version: version);
+    } on BackupException {
+      rethrow;
+    } catch (error) {
+      throw BackupException(notHotelFlow, error);
+    }
+  }
+
+  /// The date and time a backup was made, read from its file name
+  /// (`hotel-kopia-2026-12-10_081530.db`); null for other names.
+  static DateTime? backupTime(File file) {
+    final match = RegExp(
+      r'^hotel-kopia-(\d{4})-(\d{2})-(\d{2})_(\d{2})(\d{2})(\d{2})',
+    ).firstMatch(p.basename(file.path));
+    if (match == null) {
+      return null;
+    }
+    final parts = [for (var i = 1; i <= 6; i++) int.parse(match.group(i)!)];
+    return DateTime(parts[0], parts[1], parts[2], parts[3], parts[4], parts[5]);
+  }
+
+  Future<File> _backup({required bool removeOld}) async {
     final settings = await loadSettings();
     final folder = await folderFor(settings);
     try {
@@ -149,7 +245,9 @@ class DatabaseBackup {
       // VACUUM INTO writes a consistent copy even while the app is using
       // the database.
       _db.execute('VACUUM INTO ?', [file.path]);
-      await _removeOldBackups(folder);
+      if (removeOld) {
+        await _removeOldBackups(folder);
+      }
       await saveSettings(
         BackupSettings(folderPath: settings.folderPath, lastBackupAt: _clock()),
       );

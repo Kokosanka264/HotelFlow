@@ -9,7 +9,7 @@ This document tracks known gaps that remain in the current implementation.
 | 3 | Add automated tests for FTS search, date boundaries, cleanup and transactions | Open |
 | 4 | Decide when the two-month reservation cleanup should run | Open |
 | 5 | Add reservation editing | Open |
-| 6 | Add backup/restore and a versioned migration system | Open |
+| 6 | Add backup/restore and a versioned migration system | Done (2026-12-18) |
 | 7 | Improve filtered pagination totals and refresh behavior | Open |
 
 ## 1. Re-check room overlap during save

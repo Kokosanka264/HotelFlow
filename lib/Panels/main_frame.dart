@@ -18,6 +18,10 @@ class _MainFrameState extends State<MainFrame> {
   int selectedIndex = 0;
   bool isSettingsOpen = false;
 
+  /// Changes when data is restored from a backup, so the page behind
+  /// Settings is rebuilt and loads the restored data.
+  int _dataVersion = 0;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -31,7 +35,10 @@ class _MainFrameState extends State<MainFrame> {
               ),
               Expanded(
                 child: ContentSheet(
-                  child: MainPanel(selectedIndex: selectedIndex),
+                  child: MainPanel(
+                    key: ValueKey(_dataVersion),
+                    selectedIndex: selectedIndex,
+                  ),
                 ),
               ),
             ],
@@ -62,7 +69,11 @@ class _MainFrameState extends State<MainFrame> {
                           child: FractionallySizedBox(
                             widthFactor: 0.94,
                             heightFactor: 0.94,
-                            child: SettingsPanel(onClose: closeSettings),
+                            child: SettingsPanel(
+                              onClose: closeSettings,
+                              onDataRestored: () =>
+                                  setState(() => _dataVersion++),
+                            ),
                           ),
                         ),
                       ],
