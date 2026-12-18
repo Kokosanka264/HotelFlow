@@ -37,7 +37,10 @@ class _HomePagePanelState extends State<HomePagePanel> {
   int numberOfGuests = 0;
   int sumOfSpots = 0;
   bool isSearchPressed = false;
-  List<Room> avaliableRooms = [];
+
+  /// Grows with every search, so the room list reloads even when the dates
+  /// did not change.
+  int _searchVersion = 0;
 
   @override
   void dispose() {
@@ -78,7 +81,6 @@ class _HomePagePanelState extends State<HomePagePanel> {
       numberOfGuests = 0;
       _guestController.text = '0';
       isSearchPressed = false;
-      avaliableRooms = [];
     });
   }
 
@@ -140,10 +142,11 @@ class _HomePagePanelState extends State<HomePagePanel> {
     }
 
     setState(() {
-      avaliableRooms = widget.roomRepository.getAvaliableRooms(
-        selectedDateCheckIn,
-        selectedDateCheckOut,
-      );
+      // Every click on "Szukaj" loads the free rooms again, so rooms booked
+      // meanwhile disappear. The choice starts again from an empty list.
+      _searchVersion++;
+      selectedRooms.clear();
+      sumOfSpots = 0;
       isSearchPressed = true;
     });
   }
@@ -214,6 +217,7 @@ class _HomePagePanelState extends State<HomePagePanel> {
                 child: AvaliableRoomsView(
                   checkIn: selectedDateCheckIn,
                   checkOut: selectedDateCheckOut,
+                  searchVersion: _searchVersion,
                   roomRepository: widget.roomRepository,
                   onRoomPressed: toggleSelectedRoom,
                 ),

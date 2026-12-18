@@ -67,13 +67,33 @@ class _PriceChangingPanelState extends State<PriceChangingPanel> {
       return;
     }
 
-    _pricingRepository.saveSettings(
-      PricingSettings(
-        capacityTwoGrosze: capacityTwo,
-        capacityFourGrosze: capacityFour,
-        extraBedGrosze: extraBed,
-      ),
-    );
+    try {
+      _pricingRepository.saveSettings(
+        PricingSettings(
+          capacityTwoGrosze: capacityTwo,
+          capacityFourGrosze: capacityFour,
+          extraBedGrosze: extraBed,
+        ),
+      );
+    } on ArgumentError {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wprowadź poprawne ceny w PLN.')),
+      );
+      return;
+    } catch (error) {
+      // Database errors (e.g. a locked or damaged file) are in English:
+      // details go to the console, a plain message to the user.
+      debugPrint('Could not save pricing: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Nie udało się zapisać cennika. Ceny nie zostały zmienione. '
+            'Spróbuj ponownie.',
+          ),
+        ),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Cennik został zapisany.')));
   }

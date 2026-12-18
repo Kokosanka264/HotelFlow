@@ -49,6 +49,37 @@ Future<void> _fillGuestAndGoToRooms(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('searching again with the same dates reloads the free rooms', (
+    tester,
+  ) async {
+    final rooms = [
+      Room(id: 1, roomNumber: '101', capacity: 2, extraBed: false),
+      Room(id: 2, roomNumber: '202', capacity: 4, extraBed: false),
+    ];
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePagePanel(roomRepository: _FakeRoomRepository(rooms)),
+      ),
+    );
+
+    await tester.enterText(find.byKey(StaySearchBar.guestFieldKey), '1');
+    await tester.tap(find.text('Szukaj'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Pokój 101'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 / 1'), findsOneWidget);
+
+    // Room 101 was booked meanwhile, e.g. by a phone call.
+    rooms.removeAt(0);
+    await tester.tap(find.text('Szukaj'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pokój 101'), findsNothing);
+    expect(find.text('Pokój 202'), findsOneWidget);
+    expect(find.text('0 / 1'), findsOneWidget);
+  });
+
   testWidgets(
     'changing guest count clears earlier room selection before the next search',
     (tester) async {

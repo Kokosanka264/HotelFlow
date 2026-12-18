@@ -9,11 +9,16 @@ class AvaliableRoomsView extends StatefulWidget {
     required this.checkIn,
     required this.checkOut,
     required this.onRoomPressed,
+    this.searchVersion = 0,
     this.roomRepository,
   });
 
   final DateTime checkIn;
   final DateTime checkOut;
+
+  /// Changes on every new search: the rooms are loaded again and the
+  /// selection is cleared, even when the dates are the same.
+  final int searchVersion;
   final void Function(Room) onRoomPressed;
   final RoomRepository? roomRepository;
 
@@ -32,7 +37,8 @@ class _AvaliableRoomsViewState extends State<AvaliableRoomsView> {
     super.didUpdateWidget(oldWidget);
 
     if (oldWidget.checkIn != widget.checkIn ||
-        oldWidget.checkOut != widget.checkOut) {
+        oldWidget.checkOut != widget.checkOut ||
+        oldWidget.searchVersion != widget.searchVersion) {
       avaliableRooms = roomRepository.getAvaliableRooms(
         widget.checkIn,
         widget.checkOut,
