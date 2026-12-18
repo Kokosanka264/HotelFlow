@@ -19,7 +19,7 @@ flutter test test/database_migrations_test.dart --plain-name "migration V1 to V2
 
 ## Architecture
 
-**Startup** (`lib/main.dart`): `HotelFlow` waits on `DatabaseHelper.initialize()` and a 5-second minimum splash together, then shows `MainFrame`. If initialization fails, the app shows a Polish error screen.
+**Startup** (`lib/main.dart`): `HotelFlow` waits on `DatabaseHelper.initialize()` and a 2-second minimum splash together, then shows `MainFrame`. If initialization fails, the app shows a Polish error screen.
 
 **Navigation:** `MainFrame` holds `selectedIndex`. `SidebarPanel` reports clicks through callbacks, and `MainPanel` maps indexes 0–4 to Home, Rooms, Reservations, Calendar and Guests. Settings is a near-full-screen overlay opened from `MainFrame`, not a `MainPanel` index. Pages are rebuilt when you switch between them, so each panel reloads its own data.
 

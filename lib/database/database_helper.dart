@@ -40,6 +40,9 @@ class DatabaseHelper {
       }
 
       runMigrations();
+      // The search indexes are derived data: rebuild them once per start so
+      // they always match the tables, whatever happened before.
+      rebuildSearchIndexes();
     }
   }
 
@@ -94,6 +97,13 @@ class DatabaseHelper {
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*'",
     );
     return result.isEmpty;
+  }
+
+  /// For tests only: use [database] (e.g. `sqlite3.openInMemory()`)
+  /// instead of `hotel.db`. Call [setDatabase] afterwards to create tables.
+  static void useDatabaseForTesting(Database database) {
+    _database = database;
+    database.execute('PRAGMA foreign_keys = ON;');
   }
 
   static void closeDatabase() {

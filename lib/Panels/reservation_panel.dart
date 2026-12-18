@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/Panels/list_view_panel_reservations.dart';
-import 'package:hotel_app/Panels/remove_reservation_panel.dart';
 import 'package:hotel_app/database/reservation_repository.dart';
 import 'package:hotel_app/methods/reservation_preview.dart';
 import 'package:hotel_app/models/reservation.dart';
+import 'package:hotel_app/theme/app_theme.dart';
+import 'package:hotel_app/widgets/page_header.dart';
 
 class ReservationPanel extends StatefulWidget {
   const ReservationPanel({super.key, this.reservationRepository});
@@ -21,6 +22,8 @@ class _ReservationPanelState extends State<ReservationPanel> {
   late final ReservationRepository reservationRepository =
       widget.reservationRepository ?? ReservationRepository();
   late int maxPage;
+  late int _totalCount;
+  String _searchQuery = '';
 
   int _lastPageIndex(int reservationCount) {
     if (reservationCount <= 0) {
@@ -32,50 +35,43 @@ class _ReservationPanelState extends State<ReservationPanel> {
   @override
   void initState() {
     super.initState();
-    maxPage = _lastPageIndex(reservationRepository.countReservations());
+    _updateCount();
+  }
+
+  /// Counts the reservations matching the search and the pages they fill.
+  void _updateCount() {
+    _totalCount = reservationRepository.countReservations(_searchQuery);
+    maxPage = _lastPageIndex(_totalCount);
+  }
+
+  /// A new search always starts on the first page, so matches on other
+  /// pages are never hidden.
+  void _onSearchChanged(String query) {
+    setState(() {
+      _searchQuery = query;
+      page = 0;
+      _updateCount();
+    });
   }
 
   Future<void> _showReservationDetails(Reservation reservation) async {
-    final deleted = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Szczegóły rezerwacji #${reservation.id}'),
-        content: ReservationPreview(reservation: reservation),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Zamknij'),
-          ),
-          TextButton(
-            onPressed: () async {
-              final removed = await showDialog<bool>(
-                context: dialogContext,
-                barrierDismissible: false,
-                builder: (_) => RemoveReservationPanel(
-                  reservation: reservation,
-                  reservationRepository: reservationRepository,
-                ),
-              );
-              if (removed == true && dialogContext.mounted) {
-                Navigator.of(dialogContext).pop(true);
-              }
-            },
-            child: const Text('Usuń rezerwacje'),
-          ),
-        ],
-      ),
+    final deleted = await showReservationDetailsDialog(
+      context,
+      reservation: reservation,
+      repositoryForDelete: reservationRepository,
     );
 
     if (deleted == true && mounted) {
       final currentPageReservations = reservationRepository.getReservationsPage(
         page,
         pageSize,
+        _searchQuery,
       );
       setState(() {
         if (page > 0 && currentPageReservations.isEmpty) {
           page--;
         }
-        maxPage = _lastPageIndex(reservationRepository.countReservations());
+        _updateCount();
         _refreshVersion++;
       });
     }
@@ -84,40 +80,48 @@ class _ReservationPanelState extends State<ReservationPanel> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('Rezerwacje')),
       body: Center(
         child: Column(
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.arrow_back_ios),
-                  onPressed: page > 0
-                      ? () {
-                          setState(() {
-                            page--;
-                          });
-                        }
-                      : null,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.arrow_forward_ios),
-                  onPressed: page < maxPage
-                      ? () {
-                          setState(() {
-                            page++;
-                          });
-                        }
-                      : null,
-                ),
-              ],
+            PageHeader(
+              title: 'Rezerwacje',
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton.filledTonal(
+                    tooltip: 'Poprzednia strona',
+                    icon: const Icon(Icons.arrow_back_ios),
+                    onPressed: page > 0
+                        ? () {
+                            setState(() {
+                              page--;
+                            });
+                          }
+                        : null,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  IconButton.filledTonal(
+                    tooltip: 'Następna strona',
+                    icon: const Icon(Icons.arrow_forward_ios),
+                    onPressed: page < maxPage
+                        ? () {
+                            setState(() {
+                              page++;
+                            });
+                          }
+                        : null,
+                  ),
+                ],
+              ),
             ),
             Expanded(
               child: ListViewPanelReservations(
                 page: page,
                 pageSize: pageSize,
                 refreshVersion: _refreshVersion,
+                searchQuery: _searchQuery,
+                onSearchChanged: _onSearchChanged,
+                totalCount: _totalCount,
                 reservationRepository: reservationRepository,
                 onReservationPressed: _showReservationDetails,
               ),

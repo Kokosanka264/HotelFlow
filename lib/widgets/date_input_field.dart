@@ -8,6 +8,7 @@ class DateInputField extends StatefulWidget {
     required this.firstDate,
     required this.onDateChanged,
     required this.onValidityChanged,
+    this.onCalendarPressed,
   });
 
   final String label;
@@ -15,6 +16,10 @@ class DateInputField extends StatefulWidget {
   final DateTime firstDate;
   final ValueChanged<DateTime> onDateChanged;
   final ValueChanged<bool> onValidityChanged;
+
+  /// When set, the calendar icon calls this instead of opening the built-in
+  /// single-date picker (e.g. to pick a whole stay range at once).
+  final VoidCallback? onCalendarPressed;
 
   @override
   State<DateInputField> createState() => _DateInputFieldState();
@@ -99,14 +104,18 @@ class _DateInputFieldState extends State<DateInputField> {
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      style: Theme.of(context).textTheme.bodyLarge,
       decoration: InputDecoration(
         labelText: widget.label,
-        hintText: 'YYYY-MM-DD',
-        border: const OutlineInputBorder(),
+        hintText: 'RRRR-MM-DD',
         errorText: errorText,
+        prefixIcon: const Icon(Icons.event_outlined),
         suffixIcon: IconButton(
           icon: const Icon(Icons.calendar_month),
-          onPressed: openCalendar,
+          tooltip: widget.onCalendarPressed == null
+              ? 'Kalendarz'
+              : 'Wybierz daty pobytu w kalendarzu',
+          onPressed: widget.onCalendarPressed ?? openCalendar,
         ),
       ),
       keyboardType: TextInputType.datetime,
@@ -114,7 +123,7 @@ class _DateInputFieldState extends State<DateInputField> {
         final date = parseDate(value);
 
         setState(() {
-          errorText = date == null ? 'Enter a valid date (YYYY-MM-DD)' : null;
+          errorText = date == null ? 'Wpisz poprawną datę (RRRR-MM-DD)' : null;
         });
         widget.onValidityChanged(date != null);
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/pricing_repository.dart';
 import 'package:hotel_app/models/pricing_settings.dart';
+import 'package:hotel_app/theme/app_theme.dart';
 
 class PriceChangingPanel extends StatefulWidget {
   const PriceChangingPanel({super.key, this.pricingRepository});
@@ -66,27 +67,52 @@ class _PriceChangingPanelState extends State<PriceChangingPanel> {
       return;
     }
 
-    _pricingRepository.saveSettings(
-      PricingSettings(
-        capacityTwoGrosze: capacityTwo,
-        capacityFourGrosze: capacityFour,
-        extraBedGrosze: extraBed,
-      ),
-    );
+    try {
+      _pricingRepository.saveSettings(
+        PricingSettings(
+          capacityTwoGrosze: capacityTwo,
+          capacityFourGrosze: capacityFour,
+          extraBedGrosze: extraBed,
+        ),
+      );
+    } on ArgumentError {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wprowadź poprawne ceny w PLN.')),
+      );
+      return;
+    } catch (error) {
+      // Database errors (e.g. a locked or damaged file) are in English:
+      // details go to the console, a plain message to the user.
+      debugPrint('Could not save pricing: $error');
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Nie udało się zapisać cennika. Ceny nie zostały zmienione. '
+            'Spróbuj ponownie.',
+          ),
+        ),
+      );
+      return;
+    }
     ScaffoldMessenger.of(context)
         .showSnackBar(const SnackBar(content: Text('Cennik został zapisany.')));
   }
 
-  Widget _priceField(String label, TextEditingController controller) {
-    return SizedBox(
-      width: 260,
+  Widget _priceField(
+    String label,
+    IconData icon,
+    TextEditingController controller,
+  ) {
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 420),
       child: TextField(
         controller: controller,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        style: Theme.of(context).textTheme.bodyLarge,
         decoration: InputDecoration(
           labelText: label,
+          prefixIcon: Icon(icon),
           suffixText: 'PLN / noc',
-          border: const OutlineInputBorder(),
         ),
       ),
     );
@@ -95,28 +121,34 @@ class _PriceChangingPanelState extends State<PriceChangingPanel> {
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(32),
+      padding: AppSpacing.page,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Cennik pokoi',
-            style: TextStyle(
-              color: Color(0xFF3F3940),
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-            ),
+          Text('Cennik pokoi', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: AppSpacing.lg),
+          _priceField(
+            'Pokój 2-osobowy',
+            Icons.king_bed_outlined,
+            _capacityTwoController,
           ),
-          const SizedBox(height: 16),
-          _priceField('Pokój 2-osobowy', _capacityTwoController),
-          const SizedBox(height: 16),
-          _priceField('Pokój 4-osobowy', _capacityFourController),
-          const SizedBox(height: 16),
-          _priceField('Dodatkowe łóżko', _extraBedController),
-          const SizedBox(height: 24),
-          ElevatedButton(
+          const SizedBox(height: AppSpacing.md),
+          _priceField(
+            'Pokój 4-osobowy',
+            Icons.family_restroom_outlined,
+            _capacityFourController,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _priceField(
+            'Dodatkowe łóżko',
+            Icons.single_bed_outlined,
+            _extraBedController,
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          ElevatedButton.icon(
             onPressed: _savePricing,
-            child: const Text('Zapisz cennik'),
+            icon: const Icon(Icons.save_outlined),
+            label: const Text('Zapisz cennik'),
           ),
         ],
       ),

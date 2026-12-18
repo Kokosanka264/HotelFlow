@@ -63,7 +63,7 @@ flutter pub get
 flutter run -d windows
 ```
 
-The application shows a Flutter startup splash for at least five seconds, initializes the database, creates tables and FTS5 search indexes, and seeds the fixed rooms. The current startup path does not invoke reservation test seeding. **Do not launch the existing build against a real hotel database without reviewing room seeding and migration behavior.**
+The application shows a Flutter startup splash for at least two seconds, initializes the database, creates tables and FTS5 search indexes, and seeds the fixed rooms. The current startup path does not invoke reservation test seeding. **Do not launch the existing build against a real hotel database without reviewing room seeding and migration behavior.**
 
 For static checks:
 

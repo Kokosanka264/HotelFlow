@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
@@ -37,6 +39,9 @@ dependencies:
   sqlite3: ^3.8.0
   path: ^1.9.1
   path_provider: ^2.1.6
+  mailer: ^7.3.1
+  flutter_secure_storage: ^11.2.0
+  file_selector: ^1.1.0
 
 dev_dependencies:
   flutter_test:
@@ -59,6 +64,19 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # Outfit (Outfitio/Outfit-Fonts), SIL Open Font License 1.1 — see
+  # assets/fonts/outfit/OFL.txt
+  fonts:
+    - family: Outfit
+      fonts:
+        - asset: assets/fonts/outfit/Outfit-Regular.ttf
+        - asset: assets/fonts/outfit/Outfit-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/outfit/Outfit-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/outfit/Outfit-Bold.ttf
+          weight: 700
 
   # To add assets to your application, add an assets section, like this:
   # assets:

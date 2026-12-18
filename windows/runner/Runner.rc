@@ -89,11 +89,11 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
+            VALUE "CompanyName", "HotelFlow" "\0"
             VALUE "FileDescription", "HotelFlow" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "HotelFlow" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Kokosanka264. All rights reserved." "\0"
             VALUE "OriginalFilename", "HotelFlow.exe" "\0"
             VALUE "ProductName", "HotelFlow" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
