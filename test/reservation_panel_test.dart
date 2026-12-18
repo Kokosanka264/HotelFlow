@@ -16,8 +16,13 @@ class _FakeReservationRepository extends ReservationRepository {
   List<Reservation> reservations = [];
   int removeReservationCalls = 0;
 
+  final countedQueries = <String>[];
+
   @override
-  int countReservations() => reservationCount;
+  int countReservations([String query = '']) {
+    countedQueries.add(query);
+    return reservationCount;
+  }
 
   @override
   List<Reservation> getReservationsPage(
@@ -111,6 +116,27 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.requestedQueries.last, 'Alex');
+  });
+
+  testWidgets('searching from a later page goes back to the first page', (
+    tester,
+  ) async {
+    final repository = _FakeReservationRepository(45);
+    await tester.pumpWidget(
+      MaterialApp(home: ReservationPanel(reservationRepository: repository)),
+    );
+
+    await tester.tap(find.widgetWithIcon(IconButton, Icons.arrow_forward_ios));
+    await tester.pumpAndSettle();
+    expect(repository.requestedPages.last, 1);
+
+    await tester.enterText(find.byType(TextField), 'Kowalska');
+    await tester.pumpAndSettle();
+
+    expect(repository.requestedPages.last, 0);
+    expect(repository.requestedQueries.last, 'Kowalska');
+    expect(repository.countedQueries.last, 'Kowalska');
+    expect(find.text('Znaleziono: 45'), findsOneWidget);
   });
 
   testWidgets('shows reservation summary and detailed preview on selection', (

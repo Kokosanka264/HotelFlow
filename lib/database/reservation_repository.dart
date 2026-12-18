@@ -385,15 +385,24 @@ class ReservationRepository {
     }).toList();
   }
 
-  int countReservations() {
-    final result = DatabaseHelper.database.select(
-      '''
+  /// Current and future reservations, optionally only those matching
+  /// [query] (same search as [getReservationsPage]).
+  int countReservations([String query = '']) {
+    final ftsQuery = _ftsQuery(query);
+    final searchClause = ftsQuery == null
+        ? ''
+        : 'AND reservations.id IN ('
+              'SELECT reservation_id FROM reservation_search '
+              'WHERE reservation_search MATCH ?)';
+    final parameters = ftsQuery == null
+        ? <Object?>[localTodayText()]
+        : <Object?>[localTodayText(), ftsQuery];
+    final result = DatabaseHelper.database.select('''
       SELECT COUNT(*) AS total
       FROM reservations
-      WHERE check_out_date >= DATE(?);
-    ''',
-      [localTodayText()],
-    );
+      WHERE DATE(reservations.check_out_date) >= DATE(?)
+        $searchClause
+      ''', parameters);
     return result.first['total'] as int;
   }
 
@@ -502,7 +511,9 @@ class ReservationRepository {
         .where((term) => term.isNotEmpty)
         .map((term) => '"$term"*')
         .toList();
-    return terms.isEmpty ? null : terms.join(' OR ');
+    // Every typed word must match, so typing more words narrows the list
+    // (e.g. "Anna Kowalska" finds Anna Kowalska, not every Anna).
+    return terms.isEmpty ? null : terms.join(' AND ');
   }
 
   bool _parseExtraBed(Object? value) {

@@ -286,7 +286,8 @@ class GuestRepository {
         .where((term) => term.isNotEmpty)
         .map((term) => '"$term"*')
         .toList();
-    return terms.isEmpty ? null : terms.join(' OR ');
+    // Every typed word must match, so typing more words narrows the list.
+    return terms.isEmpty ? null : terms.join(' AND ');
   }
 
   String? _normalize(String? value) {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
@@ -22,6 +24,16 @@ class HotelFlow extends StatefulWidget {
 class _HotelFlowState extends State<HotelFlow> {
   late final Future<void> _initialization = _initialize();
 
+  /// Checks every hour whether today's backup is still missing, so a
+  /// reception PC that is never switched off still gets a daily backup.
+  Timer? _backupTimer;
+
+  @override
+  void dispose() {
+    _backupTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _initialize() async {
     await Future.wait([
       _openDatabaseAndBackUp(),
@@ -34,6 +46,16 @@ class _HotelFlowState extends State<HotelFlow> {
   /// shown in Settings.
   Future<void> _openDatabaseAndBackUp() async {
     await DatabaseHelper.initialize();
+    await _backUpIfDue();
+    if (mounted) {
+      _backupTimer = Timer.periodic(
+        const Duration(hours: 1),
+        (_) => _backUpIfDue(),
+      );
+    }
+  }
+
+  Future<void> _backUpIfDue() async {
     try {
       await DatabaseBackup().runIfDue();
     } catch (error) {

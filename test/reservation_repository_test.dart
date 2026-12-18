@@ -82,4 +82,33 @@ void main() {
 
     expect(repository.getReservationsPage(0, 20), hasLength(1));
   });
+
+  test('every typed word must match, and the count follows the search', () {
+    final room2 = RoomRepository().getAllRooms().firstWhere(
+      (room) => room.roomNumber == '2',
+    );
+    void bookFor(Room room, String name, String surname) {
+      repository.addReservation(
+        totalGrosze: 60000,
+        reservedRooms: {room: BedConfigurations.twin},
+        guestName: name,
+        guestSurname: surname,
+        guestCount: 2,
+        checkInDate: DateTime(2030, 4, 10),
+        checkOutDate: DateTime(2030, 4, 12),
+      );
+    }
+
+    bookFor(room1, 'Anna', 'Kowalska');
+    bookFor(room2, 'Anna', 'Nowak');
+
+    final both = repository.getReservationsPage(0, 20, 'Anna');
+    expect(both, hasLength(2));
+    expect(repository.countReservations('Anna'), 2);
+
+    final one = repository.getReservationsPage(0, 20, 'Anna Kowal');
+    expect(one.map((r) => r.guestSurname), ['Kowalska']);
+    expect(repository.countReservations('Anna Kowal'), 1);
+    expect(repository.countReservations(), 2);
+  });
 }

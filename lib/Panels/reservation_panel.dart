@@ -22,6 +22,8 @@ class _ReservationPanelState extends State<ReservationPanel> {
   late final ReservationRepository reservationRepository =
       widget.reservationRepository ?? ReservationRepository();
   late int maxPage;
+  late int _totalCount;
+  String _searchQuery = '';
 
   int _lastPageIndex(int reservationCount) {
     if (reservationCount <= 0) {
@@ -33,7 +35,23 @@ class _ReservationPanelState extends State<ReservationPanel> {
   @override
   void initState() {
     super.initState();
-    maxPage = _lastPageIndex(reservationRepository.countReservations());
+    _updateCount();
+  }
+
+  /// Counts the reservations matching the search and the pages they fill.
+  void _updateCount() {
+    _totalCount = reservationRepository.countReservations(_searchQuery);
+    maxPage = _lastPageIndex(_totalCount);
+  }
+
+  /// A new search always starts on the first page, so matches on other
+  /// pages are never hidden.
+  void _onSearchChanged(String query) {
+    setState(() {
+      _searchQuery = query;
+      page = 0;
+      _updateCount();
+    });
   }
 
   Future<void> _showReservationDetails(Reservation reservation) async {
@@ -47,12 +65,13 @@ class _ReservationPanelState extends State<ReservationPanel> {
       final currentPageReservations = reservationRepository.getReservationsPage(
         page,
         pageSize,
+        _searchQuery,
       );
       setState(() {
         if (page > 0 && currentPageReservations.isEmpty) {
           page--;
         }
-        maxPage = _lastPageIndex(reservationRepository.countReservations());
+        _updateCount();
         _refreshVersion++;
       });
     }
@@ -100,6 +119,9 @@ class _ReservationPanelState extends State<ReservationPanel> {
                 page: page,
                 pageSize: pageSize,
                 refreshVersion: _refreshVersion,
+                searchQuery: _searchQuery,
+                onSearchChanged: _onSearchChanged,
+                totalCount: _totalCount,
                 reservationRepository: reservationRepository,
                 onReservationPressed: _showReservationDetails,
               ),

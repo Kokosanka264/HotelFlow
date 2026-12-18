@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/guest_repository.dart';
+import 'package:hotel_app/methods/contact_validators.dart';
 import 'package:hotel_app/methods/error_messages.dart';
 import 'package:hotel_app/models/guest.dart';
 import 'package:hotel_app/theme/app_theme.dart';
@@ -24,6 +25,7 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
   late final TextEditingController _surnameController;
   late final TextEditingController _emailController;
   late final TextEditingController _phoneController;
+  final _formKey = GlobalKey<FormState>();
   bool _isSaving = false;
   late final bool _canDeleteGuest;
 
@@ -58,24 +60,22 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
   }
 
   Future<void> _saveGuest() async {
-    final name = _nameController.text.trim();
-    final surname = _surnameController.text.trim();
-    if (_required(name, 'Imię') != null ||
-        _required(surname, 'Nazwisko') != null) {
-      setState(() {});
+    // Shows the reason under each wrong field instead of doing nothing.
+    if (!(_formKey.currentState?.validate() ?? false)) {
       return;
     }
+    final name = _nameController.text.trim();
+    final surname = _surnameController.text.trim();
 
     setState(() {
       _isSaving = true;
     });
     try {
-      final email = _emailController.text.trim().isEmpty
-          ? widget.guest.email
-          : _emailController.text.trim();
-      final phoneNumber = _phoneController.text.trim().isEmpty
-          ? widget.guest.phoneNumber
-          : _phoneController.text.trim();
+      // An emptied field removes the e-mail or phone from the guest.
+      final emailText = _emailController.text.trim();
+      final phoneText = _phoneController.text.trim();
+      final email = emailText.isEmpty ? null : emailText;
+      final phoneNumber = phoneText.isEmpty ? null : phoneText;
       final updated = widget.guestRepository.updateGuest(
         guestId: widget.guest.id,
         name: name,
@@ -108,6 +108,15 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
             content: Text(
               polishErrorMessage(error, fallback: 'Nieprawidłowe dane gościa.'),
             ),
+          ),
+        );
+      }
+    } on SqliteException catch (error) {
+      debugPrint('Could not update guest: $error');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Nie udało się zapisać gościa. Spróbuj ponownie.'),
           ),
         );
       }
@@ -171,91 +180,96 @@ class _GuestManagePanelState extends State<GuestManagePanel> {
     return Padding(
       padding: AppSpacing.page,
       child: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Zarządzaj gościem',
-                    style: textTheme.headlineSmall,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Zarządzaj gościem',
+                      style: textTheme.headlineSmall,
+                    ),
                   ),
-                ),
-                IconButton(
-                  onPressed: _isSaving
-                      ? null
-                      : () => Navigator.of(context).pop(),
-                  tooltip: 'Zamknij',
-                  icon: const Icon(Icons.close),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Text('Zmień dane gościa', style: textTheme.titleMedium),
-            const SizedBox(height: AppSpacing.md),
-            TextFormField(
-              controller: _nameController,
-              style: textTheme.bodyLarge,
-              decoration: const InputDecoration(
-                labelText: 'Imię',
-                prefixIcon: Icon(Icons.person_outline_rounded),
-              ),
-              validator: (value) => _required(value, 'Imię'),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextFormField(
-              controller: _surnameController,
-              style: textTheme.bodyLarge,
-              decoration: const InputDecoration(
-                labelText: 'Nazwisko',
-                prefixIcon: Icon(Icons.badge_outlined),
-              ),
-              validator: (value) => _required(value, 'Nazwisko'),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextFormField(
-              controller: _emailController,
-              style: textTheme.bodyLarge,
-              decoration: const InputDecoration(
-                labelText: 'Adres e-mail',
-                prefixIcon: Icon(Icons.mail_outline_rounded),
-              ),
-              keyboardType: TextInputType.emailAddress,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextFormField(
-              controller: _phoneController,
-              style: textTheme.bodyLarge,
-              decoration: const InputDecoration(
-                labelText: 'Numer telefonu',
-                prefixIcon: Icon(Icons.phone_outlined),
-              ),
-              keyboardType: TextInputType.phone,
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Tooltip(
-                  message: _canDeleteGuest
-                      ? 'Usuń gościa'
-                      : 'Nie można usunąć gościa z rezerwacjami',
-                  child: ElevatedButton.icon(
-                    style: AppButtonStyles.danger,
-                    onPressed: _canDeleteGuest ? _removeGuest : null,
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    label: const Text('Usuń gościa'),
+                  IconButton(
+                    onPressed: _isSaving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    tooltip: 'Zamknij',
+                    icon: const Icon(Icons.close),
                   ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text('Zmień dane gościa', style: textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                controller: _nameController,
+                style: textTheme.bodyLarge,
+                decoration: const InputDecoration(
+                  labelText: 'Imię',
+                  prefixIcon: Icon(Icons.person_outline_rounded),
                 ),
-                ElevatedButton.icon(
-                  onPressed: _isSaving ? null : _saveGuest,
-                  icon: const Icon(Icons.save_outlined),
-                  label: const Text('Zapisz'),
+                validator: (value) => _required(value, 'Imię'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                controller: _surnameController,
+                style: textTheme.bodyLarge,
+                decoration: const InputDecoration(
+                  labelText: 'Nazwisko',
+                  prefixIcon: Icon(Icons.badge_outlined),
                 ),
-              ],
-            ),
-          ],
+                validator: (value) => _required(value, 'Nazwisko'),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                controller: _emailController,
+                style: textTheme.bodyLarge,
+                decoration: const InputDecoration(
+                  labelText: 'Adres e-mail',
+                  prefixIcon: Icon(Icons.mail_outline_rounded),
+                ),
+                keyboardType: TextInputType.emailAddress,
+                validator: validateOptionalEmail,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                controller: _phoneController,
+                style: textTheme.bodyLarge,
+                decoration: const InputDecoration(
+                  labelText: 'Numer telefonu',
+                  prefixIcon: Icon(Icons.phone_outlined),
+                ),
+                keyboardType: TextInputType.phone,
+                validator: validateOptionalPhone,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Tooltip(
+                    message: _canDeleteGuest
+                        ? 'Usuń gościa'
+                        : 'Nie można usunąć gościa z rezerwacjami',
+                    child: ElevatedButton.icon(
+                      style: AppButtonStyles.danger,
+                      onPressed: _canDeleteGuest ? _removeGuest : null,
+                      icon: const Icon(Icons.delete_outline_rounded),
+                      label: const Text('Usuń gościa'),
+                    ),
+                  ),
+                  ElevatedButton.icon(
+                    onPressed: _isSaving ? null : _saveGuest,
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('Zapisz'),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

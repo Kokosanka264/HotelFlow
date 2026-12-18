@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hotel_app/database/calendar_date.dart';
+import 'package:hotel_app/methods/contact_validators.dart';
 import 'package:hotel_app/theme/app_theme.dart';
 
 class ReservationGuestStage extends StatelessWidget {
@@ -25,23 +26,6 @@ class ReservationGuestStage extends StatelessWidget {
   String? _requiredText(String? value, String message) {
     if (value == null || value.trim().isEmpty) {
       return message;
-    }
-    return null;
-  }
-
-  String? _validateEmail(String? value) {
-    final email = value?.trim() ?? '';
-    if (email.isNotEmpty &&
-        !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
-      return 'Wpisz poprawny adres e-mail.';
-    }
-    return null;
-  }
-
-  String? _validatePhoneNumber(String? value) {
-    final phone = value?.trim() ?? '';
-    if (phone.isNotEmpty && !RegExp(r'^[0-9+().\-\s]{6,20}$').hasMatch(phone)) {
-      return 'Wpisz poprawny numer telefonu.';
     }
     return null;
   }
@@ -96,7 +80,7 @@ class ReservationGuestStage extends StatelessWidget {
                   prefixIcon: Icon(Icons.mail_outline_rounded),
                 ),
                 keyboardType: TextInputType.emailAddress,
-                validator: _validateEmail,
+                validator: validateOptionalEmail,
               ),
             ),
             const SizedBox(width: AppSpacing.md),
@@ -109,7 +93,7 @@ class ReservationGuestStage extends StatelessWidget {
                   prefixIcon: Icon(Icons.phone_outlined),
                 ),
                 keyboardType: TextInputType.phone,
-                validator: _validatePhoneNumber,
+                validator: validateOptionalPhone,
               ),
             ),
           ],

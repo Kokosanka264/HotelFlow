@@ -11,12 +11,25 @@ class ListViewPanelReservations extends StatefulWidget {
     required this.pageSize,
     required this.onReservationPressed,
     required this.refreshVersion,
+    this.searchQuery = '',
+    this.onSearchChanged,
+    this.totalCount,
     this.reservationRepository,
   });
 
   final int page;
   final int pageSize;
   final int refreshVersion;
+
+  /// The search text; the list shows only matching reservations.
+  final String searchQuery;
+
+  /// Called when the user types in the search field. The parent goes back
+  /// to the first page and passes the new [searchQuery].
+  final ValueChanged<String>? onSearchChanged;
+
+  /// All matching reservations on all pages; shown as "Znaleziono".
+  final int? totalCount;
   final void Function(Reservation) onReservationPressed;
   final ReservationRepository? reservationRepository;
 
@@ -29,7 +42,6 @@ class _ListViewPanelReservationsState extends State<ListViewPanelReservations> {
   late final ReservationRepository reservationRepository =
       widget.reservationRepository ?? ReservationRepository();
   List<Reservation> reservations = [];
-  String searchQuery = '';
 
   @override
   void didUpdateWidget(covariant ListViewPanelReservations oldWidget) {
@@ -37,11 +49,12 @@ class _ListViewPanelReservationsState extends State<ListViewPanelReservations> {
 
     if (oldWidget.page != widget.page ||
         oldWidget.pageSize != widget.pageSize ||
-        oldWidget.refreshVersion != widget.refreshVersion) {
+        oldWidget.refreshVersion != widget.refreshVersion ||
+        oldWidget.searchQuery != widget.searchQuery) {
       reservations = reservationRepository.getReservationsPage(
         widget.page,
         widget.pageSize,
-        searchQuery,
+        widget.searchQuery,
       );
     }
   }
@@ -53,7 +66,7 @@ class _ListViewPanelReservationsState extends State<ListViewPanelReservations> {
     reservations = reservationRepository.getReservationsPage(
       widget.page,
       widget.pageSize,
-      searchQuery,
+      widget.searchQuery,
     );
   }
 
@@ -79,21 +92,12 @@ class _ListViewPanelReservationsState extends State<ListViewPanelReservations> {
                   labelText: 'Wyszukaj rezerwacje',
                   prefixIcon: Icon(Icons.search),
                 ),
-                onChanged: (value) {
-                  setState(() {
-                    searchQuery = value;
-                    reservations = reservationRepository.getReservationsPage(
-                      widget.page,
-                      widget.pageSize,
-                      searchQuery,
-                    );
-                  });
-                },
+                onChanged: widget.onSearchChanged,
               ),
               Padding(
                 padding: const EdgeInsets.only(top: AppSpacing.sm),
                 child: Text(
-                  'Znaleziono: ${reservations.length}',
+                  'Znaleziono: ${widget.totalCount ?? reservations.length}',
                   style: textTheme.bodySmall,
                 ),
               ),
